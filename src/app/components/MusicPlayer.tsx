@@ -1,95 +1,216 @@
-import { useState } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, Repeat, Shuffle } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  Pause,
+  Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  Music,
+  AlertCircle,
+} from 'lucide-react';
+import { formatTime, getPlayer, player, subscribePlayer, TRACKS } from '../lib/audio';
 
 export function MusicPlayer() {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(75);
-  const [progress, setProgress] = useState(45);
+  const snap = useSyncExternalStore(subscribePlayer, getPlayer, getPlayer);
+  const [listOpen, setListOpen] = useState(false);
+  const track = TRACKS[snap.trackIndex];
+
+  useEffect(() => {
+    player.init();
+  }, []);
+
+  const progress = snap.duration > 0 ? (snap.currentTime / snap.duration) * 100 : 0;
 
   return (
-    <div className="h-20 md:h-20 bg-(--app-bg-1)/90 backdrop-blur-xl border-t border-white/10 px-2 md:px-4 flex items-center justify-between shadow-2xl">
-      {/* Song Info */}
-      <div className="flex items-center gap-2 md:gap-3 w-12 sm:w-40 md:w-64 flex-shrink-0">
-        <div className="w-12 h-12 md:w-14 md:h-14 rounded-lg bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center shadow-lg shadow-[#5865F2]/30 flex-shrink-0">
-          <span className="text-white font-bold text-base md:text-lg">♪</span>
+    <section
+      aria-label="Reproductor de música"
+      className="relative bg-(--app-bg-2) border-t border-white/10 px-2 md:px-4 py-2 md:py-0 md:h-20 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 shadow-2xl"
+    >
+      {/* Info de la pista */}
+      <div className="flex items-center gap-2 md:gap-3 md:w-64 flex-shrink-0 min-w-0">
+        <div
+          className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center shadow-lg flex-shrink-0"
+          aria-hidden
+        >
+          <Music className="w-5 h-5 text-white" />
         </div>
-        <div className="flex flex-col min-w-0 hidden sm:flex">
-          <span className="text-xs md:text-sm font-semibold text-(--app-text) truncate">Midnight Dreams</span>
-          <span className="text-[10px] md:text-xs text-(--app-text)/60 truncate">Electronic Vibes</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs md:text-sm font-semibold text-(--app-text) truncate">{track.title}</p>
+          <p className="text-[10px] md:text-xs text-(--app-text)/60 truncate">{track.artist}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setListOpen((v) => !v)}
+          aria-expanded={listOpen}
+          aria-label="Ver lista de reproducción"
+          className="md:hidden text-[11px] px-2 py-1 rounded bg-(--app-bg-3) text-(--app-text)/80"
+        >
+          Lista
+        </button>
       </div>
 
-      {/* Player Controls */}
-      <div className="flex-1 flex flex-col items-center gap-1 md:gap-2 max-w-2xl px-2 md:px-4">
-        <div className="flex items-center gap-2 md:gap-4">
-          <button className="hidden md:block p-2 hover:bg-(--app-bg-3)/50 rounded-md transition-all duration-200 group">
-            <Shuffle className="w-4 h-4 text-(--app-text)/60 group-hover:text-[#3BA55D]" />
-          </button>
-          <button className="p-1.5 md:p-2 hover:bg-(--app-bg-3)/50 rounded-md transition-all duration-200 group">
-            <SkipBack className="w-4 h-4 md:w-5 md:h-5 text-(--app-text)/60 group-hover:text-(--app-text)" />
+      {/* Controles */}
+      <div className="flex-1 flex flex-col items-center gap-1 max-w-2xl w-full">
+        <div className="flex items-center gap-1 md:gap-3">
+          <button
+            type="button"
+            onClick={player.toggleShuffle}
+            aria-pressed={snap.shuffle}
+            aria-label="Aleatorio"
+            className={`hidden md:inline-flex p-2 rounded-md hover:bg-(--app-bg-3)/60 ${
+              snap.shuffle ? 'text-[#3BA55D]' : 'text-(--app-text)/60'
+            }`}
+          >
+            <Shuffle className="w-4 h-4" aria-hidden />
           </button>
           <button
-            onClick={() => setIsPlaying(!isPlaying)}
-            className="w-8 h-8 md:w-10 md:h-10 bg-[#5865F2] hover:bg-[#4752C4] rounded-full flex items-center justify-center transition-all duration-200 shadow-lg shadow-[#5865F2]/40 hover:shadow-[#5865F2]/60 hover:scale-105"
+            type="button"
+            onClick={player.prev}
+            aria-label="Pista anterior"
+            className="p-2 rounded-md text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3)/60"
           >
-            {isPlaying ? (
-              <Pause className="w-4 h-4 md:w-5 md:h-5 text-white" />
+            <SkipBack className="w-4 h-4 md:w-5 md:h-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={player.playPause}
+            disabled={snap.unavailable}
+            aria-label={snap.playing ? 'Pausar' : 'Reproducir'}
+            className="w-10 h-10 bg-[#5865F2] hover:bg-[#4752C4] disabled:opacity-40 disabled:pointer-events-none rounded-full flex items-center justify-center shadow-lg transition-colors"
+          >
+            {snap.playing ? (
+              <Pause className="w-5 h-5 text-white" aria-hidden />
             ) : (
-              <Play className="w-4 h-4 md:w-5 md:h-5 text-white ml-0.5" />
+              <Play className="w-5 h-5 text-white ml-0.5" aria-hidden />
             )}
           </button>
-          <button className="p-1.5 md:p-2 hover:bg-(--app-bg-3)/50 rounded-md transition-all duration-200 group">
-            <SkipForward className="w-4 h-4 md:w-5 md:h-5 text-(--app-text)/60 group-hover:text-(--app-text)" />
+          <button
+            type="button"
+            onClick={() => player.next()}
+            aria-label="Pista siguiente"
+            className="p-2 rounded-md text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3)/60"
+          >
+            <SkipForward className="w-4 h-4 md:w-5 md:h-5" aria-hidden />
           </button>
-          <button className="hidden md:block p-2 hover:bg-(--app-bg-3)/50 rounded-md transition-all duration-200 group">
-            <Repeat className="w-4 h-4 text-(--app-text)/60 group-hover:text-[#3BA55D]" />
+          <button
+            type="button"
+            onClick={player.toggleRepeat}
+            aria-pressed={snap.repeat}
+            aria-label="Repetir"
+            className={`hidden md:inline-flex p-2 rounded-md hover:bg-(--app-bg-3)/60 ${
+              snap.repeat ? 'text-[#3BA55D]' : 'text-(--app-text)/60'
+            }`}
+          >
+            <Repeat className="w-4 h-4" aria-hidden />
           </button>
         </div>
-        
-        {/* Progress Bar */}
-        <div className="w-full flex items-center gap-1 md:gap-2">
-          <span className="text-[10px] md:text-xs text-(--app-text)/60 w-8 md:w-10 text-right">1:45</span>
-          <div className="flex-1 relative group">
-            <div className="h-1 bg-(--app-bg-3) rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#5865F2] to-[#3BA55D] rounded-full shadow-lg shadow-[#5865F2]/30 transition-all duration-300"
-                style={{ width: `${progress}%` }}
-              ></div>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
-              className="absolute inset-0 w-full opacity-0 cursor-pointer"
-            />
-          </div>
-          <span className="text-[10px] md:text-xs text-(--app-text)/60 w-8 md:w-10">3:52</span>
+
+        <div className="w-full flex items-center gap-2">
+          <span className="text-[10px] md:text-xs text-(--app-text)/70 w-9 text-right tabular-nums">
+            {formatTime(snap.currentTime)}
+          </span>
+          <label htmlFor="track-progress" className="sr-only">
+            Posición de la pista
+          </label>
+          <input
+            id="track-progress"
+            type="range"
+            min={0}
+            max={Math.max(1, Math.floor(snap.duration))}
+            value={Math.floor(snap.currentTime)}
+            onChange={(e) => player.seek(Number(e.target.value))}
+            disabled={snap.unavailable}
+            aria-valuetext={`${formatTime(snap.currentTime)} de ${formatTime(snap.duration)}`}
+            className="flex-1 h-1.5 accent-[#5865F2] cursor-pointer disabled:opacity-40"
+          />
+          <span className="text-[10px] md:text-xs text-(--app-text)/70 w-9 tabular-nums">
+            {formatTime(snap.duration)}
+          </span>
+        </div>
+        <div
+          aria-hidden
+          className="hidden md:block w-full h-1 bg-(--app-bg-4) rounded-full overflow-hidden -mt-2"
+        >
+          <div
+            className="h-full bg-gradient-to-r from-[#5865F2] to-[#3BA55D] transition-[width] duration-200"
+            style={{ width: `${progress}%` }}
+          />
         </div>
       </div>
 
-      {/* Volume Control */}
-      <div className="hidden md:flex items-center gap-2 w-64 justify-end">
-        <Volume2 className="w-5 h-5 text-(--app-text)/60" />
-        <div className="w-24 relative group">
-          <div className="h-1 bg-(--app-bg-3) rounded-full overflow-hidden">
-            <div
-              className="h-full bg-[#5865F2] rounded-full shadow-lg shadow-[#5865F2]/20"
-              style={{ width: `${volume}%` }}
-            ></div>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
-            className="absolute inset-0 w-full opacity-0 cursor-pointer"
-          />
-        </div>
-        <span className="text-xs text-(--app-text)/60 w-8">{volume}%</span>
+      {/* Volumen */}
+      <div className="hidden md:flex items-center gap-2 md:w-64 justify-end">
+        <button
+          type="button"
+          onClick={player.toggleMute}
+          aria-label={snap.muted ? 'Activar sonido' : 'Silenciar'}
+          aria-pressed={snap.muted}
+          className="p-1.5 rounded-md text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3)/60"
+        >
+          {snap.muted || snap.volume === 0 ? (
+            <VolumeX className="w-5 h-5" aria-hidden />
+          ) : (
+            <Volume2 className="w-5 h-5" aria-hidden />
+          )}
+        </button>
+        <label htmlFor="volume" className="sr-only">
+          Volumen
+        </label>
+        <input
+          id="volume"
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round((snap.muted ? 0 : snap.volume) * 100)}
+          onChange={(e) => player.setVolume(Number(e.target.value) / 100)}
+          className="w-24 h-1.5 accent-[#5865F2] cursor-pointer"
+        />
+        <span className="text-xs text-(--app-text)/70 w-8 tabular-nums">
+          {Math.round((snap.muted ? 0 : snap.volume) * 100)}%
+        </span>
       </div>
-    </div>
+
+      {snap.unavailable && (
+        <div
+          role="status"
+          className="absolute inset-x-0 -top-9 mx-auto w-fit flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ED4245]/20 border border-[#ED4245]/40 text-xs text-(--app-text)"
+        >
+          <AlertCircle className="w-3.5 h-3.5 text-[#ED4245]" aria-hidden />
+          Las pistas de audio no están disponibles en este entorno.
+        </div>
+      )}
+
+      {/* Lista de reproducción (móvil y escritorio) */}
+      {listOpen && (
+        <div className="absolute bottom-full left-0 right-0 mb-1 mx-2 bg-(--app-bg-2) border border-white/10 rounded-xl shadow-2xl p-2 z-30">
+          <p className="text-[11px] uppercase tracking-wide text-(--app-text)/60 px-2 py-1">Lista</p>
+          <ul className="space-y-0.5">
+            {TRACKS.map((t, index) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    player.selectTrack(index);
+                    setListOpen(false);
+                  }}
+                  aria-current={index === snap.trackIndex}
+                  className={`w-full text-left px-2 py-1.5 rounded-md text-sm flex items-center justify-between gap-2 ${
+                    index === snap.trackIndex
+                      ? 'bg-[#5865F2]/25 text-(--app-text)'
+                      : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60'
+                  }`}
+                >
+                  <span className="truncate">{t.title}</span>
+                  <span className="text-xs text-(--app-text)/50">{t.artist}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

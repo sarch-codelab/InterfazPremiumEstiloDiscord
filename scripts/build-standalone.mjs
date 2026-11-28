@@ -78,6 +78,12 @@ const manifestUri = `data:application/manifest+json;base64,${Buffer.from(
 ).toString('base64')}`;
 
 // ---------------------------------------------------------------------------
+// 2b. Audio: se deja fuera del preview autónomo.
+// Incrustar 2.6 MB de WAV como base64 añade ~3.5 MB al archivo y el reproductor
+// ya está diseñado para degradar sin sonido (muestra un aviso y sigue usable).
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
 // 3. Ensamblado del HTML
 // ---------------------------------------------------------------------------
 const styleTag = `<style>\n${css}\n</style>`;
