@@ -364,6 +364,9 @@ declare
   base_handle text;
   final_handle text;
   suffix int := 0;
+  raw_age text;
+  age int := 0;
+  bracket smallint;
 begin
   base_handle := lower(regexp_replace(
     coalesce(new.raw_user_meta_data->>'handle', split_part(new.email, '@', 1), 'jugador'),
@@ -376,12 +379,32 @@ begin
     final_handle := base_handle || suffix::text;
   end loop;
 
-  insert into public.nx_profiles (id, display_name, handle, avatar_url)
+  -- Edad declarada en el registro. Se lee como texto y se convierte a mano:
+  -- los metadatos vienen del cliente y una edad no numérica no puede tumbar
+  -- el alta con un error de conversión.
+  raw_age := new.raw_user_meta_data->>'age';
+  if raw_age ~ '^\s*[0-9]{1,3}\s*$' then
+    age := trim(raw_age)::int;
+  else
+    age := 0;
+  end if;
+
+  -- 0 = sin declarar, 1 = menor (13-17), 2 = adulto.
+  bracket := case
+    when age >= 18 then 2::smallint
+    when age > 0  then 1::smallint
+    else 0::smallint
+  end;
+
+  insert into public.nx_profiles (id, display_name, handle, avatar_url, age_bracket, dm_policy)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'display_name', new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1), 'Jugador'),
     final_handle,
-    new.raw_user_meta_data->>'avatar_url'
+    new.raw_user_meta_data->>'avatar_url',
+    bracket,
+    -- Menor declarado: no recibe mensajes de nadie.
+    case when bracket = 1 then 'nobody' else 'friends' end
   )
   on conflict (id) do nothing;
 
@@ -393,6 +416,64 @@ drop trigger if exists nx_on_auth_user_created on auth.users;
 create trigger nx_on_auth_user_created
   after insert on auth.users
   for each row execute function public.nx_handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- Protección de menores en mensajes directos.
+--
+-- El texto de la pantalla de registro promete que un menor no recibe MD de
+-- nadie. Esto es lo que lo hace cumplir, y vive en la base de datos para que
+-- valga también fuera de esta app.
+create or replace function public.nx_is_dm_conversation(conv text)
+returns boolean
+language sql
+immutable
+as $$
+  -- Los canales son uuid; los MD son 'dm-<handle>'.
+  select conv like 'dm-%';
+$$;
+
+create or replace function public.nx_guard_minor_dm()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  policy text;
+  is_minor boolean;
+begin
+  if not public.nx_is_dm_conversation(new.conversation_id) then
+    return new;
+  end if;
+
+  select coalesce(p.dm_policy, 'friends'), (p.age_bracket = 1)
+    into policy, is_minor
+  from public.nx_profiles p
+  where p.id <> new.author_id
+    and (
+      lower(new.conversation_id) = 'dm-' || lower(p.handle)
+      or new.conversation_id = 'dm-' || p.id::text
+    )
+  limit 1;
+
+  if policy = 'nobody' then
+    raise exception 'Esa cuenta no recibe mensajes directos.'
+      using errcode = 'check_violation';
+  end if;
+
+  if coalesce(is_minor, false) then
+    raise exception 'Esa cuenta es de un menor y no recibe mensajes directos.'
+      using errcode = 'check_violation';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists nx_minor_dm_guard on public.nx_messages;
+create trigger nx_minor_dm_guard
+  before insert on public.nx_messages
+  for each row execute function public.nx_guard_minor_dm();
 
 -- updated_at automático.
 create or replace function public.nx_touch_updated_at()
