@@ -3,7 +3,10 @@
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
-import { cn } from "./utils";
+/** Une clases ignorando falsy. Evita la dependencia de todo el utils de shadcn. */
+function cn(...classes: Array<string | false | null | undefined>): string {
+  return classes.filter(Boolean).join(" ");
+}
 
 function Popover({
   ...props

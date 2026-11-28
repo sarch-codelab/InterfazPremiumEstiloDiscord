@@ -1,0 +1,74 @@
+export type ThemeId = 'default' | 'deep' | 'gray';
+export type UserStatus = 'online' | 'idle' | 'offline';
+export type ChannelType = 'text' | 'voice';
+
+export interface User {
+  id: string;
+  name: string;
+  handle: string;
+  initials: string;
+  status: UserStatus;
+  /** Color de acento para el nombre en el chat. */
+  accent: string;
+  role?: 'owner' | 'admin' | 'member';
+}
+
+export interface Reaction {
+  emoji: string;
+  /** IDs de usuarios que reaccionaron. */
+  userIds: string[];
+}
+
+export interface Message {
+  id: string;
+  authorId: string;
+  content: string;
+  createdAt: number;
+  reactions: Reaction[];
+  editedAt?: number;
+  /** Mensaje propio aún no confirmado (optimistic UI). */
+  pending?: boolean;
+  failed?: boolean;
+}
+
+export interface Channel {
+  id: string;
+  name: string;
+  type: ChannelType;
+}
+
+export interface Server {
+  id: string;
+  name: string;
+  icon: string;
+  accent: string;
+  channels: Channel[];
+}
+
+export interface DmConversation {
+  id: string;
+  /** ID del otro usuario. */
+  userId: string;
+  unread: boolean;
+}
+
+export interface Profile {
+  name: string;
+  handle: string;
+  avatar: string | null;
+  banner: string | null;
+}
+
+export interface AppState {
+  version: number;
+  profile: Profile;
+  theme: ThemeId;
+  servers: Server[];
+  users: Record<string, User>;
+  dms: DmConversation[];
+  /** Mensajes indexados por `channelId` o por id de conversación DM. */
+  messages: Record<string, Message[]>;
+  /** Última lectura por conversación (timestamp). */
+  readAt: Record<string, number>;
+  activeServerId: string;
+}

@@ -1,250 +1,375 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Menu, Search, Settings as SettingsIcon, Users, X } from 'lucide-react';
+import { actions, useAppState, unreadCount } from './store/store';
+import { navigate, useRoute } from './store/router';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
-import { ChatArea } from './components/ChatArea';
-import { MembersList } from './components/MembersList';
-import { MusicPlayer } from './components/MusicPlayer';
-import { SettingsOverlay } from './components/SettingsOverlay';
+import { ChannelView } from './components/ChannelView';
+import { DmView } from './components/DmView';
 import { HomeSidebar } from './components/HomeSidebar';
 import { HomePage } from './components/HomePage';
-import { LoadingScreen } from './components/LoadingScreen';
+import { MembersList } from './components/MembersList';
 import { UserPanel } from './components/UserPanel';
+import { MusicPlayer } from './components/MusicPlayer';
+import { SettingsOverlay } from './components/SettingsOverlay';
+import { LoadingScreen } from './components/LoadingScreen';
+import { IconButton } from './components/ui/IconButton';
+import { useHotkeys } from './lib/useHotkeys';
+import { safeGetItem } from './store/store';
 
-const channelMap: Record<string, { name: string; type: 'text' | 'voice' }> = {
-  '1': { name: 'general', type: 'text' },
-  '2': { name: 'random', type: 'text' },
-  '3': { name: 'memes', type: 'text' },
-  '4': { name: 'resources', type: 'text' },
-  '5': { name: 'General', type: 'voice' },
-  '6': { name: 'Gaming', type: 'voice' },
-  '7': { name: 'Music', type: 'voice' },
-};
+const SIDEBAR_MIN = 220;
+const SIDEBAR_MAX = 380;
+const SIDEBAR_KEY = 'app-sidebar-width';
 
 export default function App() {
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isHome, setIsHome] = useState(true);
-  const [showMembersList, setShowMembersList] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(240);
-  const [isMusicVisible, setIsMusicVisible] = useState(true);
-  const [isLoading, setIsLoading] = useState(true);
-  const [selectedDM, setSelectedDM] = useState<string | null>(null);
-  const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'default' | 'deep' | 'gray'>(() => {
-    const saved = localStorage.getItem('app-theme');
-    return saved === 'deep' || saved === 'gray' ? saved : 'default';
+  const state = useAppState();
+  const route = useRoute();
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [musicVisible, setMusicVisible] = useState(true);
+  const [booting, setBooting] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = Number(safeGetItem(SIDEBAR_KEY));
+    return Number.isFinite(saved) && saved >= SIDEBAR_MIN && saved <= SIDEBAR_MAX ? saved : 240;
   });
-  const [isMobile, setIsMobile] = useState(false);
-  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
 
-  const selectedChannelName = useMemo(() => selectedChannel ? channelMap[selectedChannel]?.name || selectedChannel : null, [selectedChannel]);
-
+  /* ----------------------------- tema ----------------------------------- */
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
+    document.body.setAttribute('data-theme', state.theme);
+    document.documentElement.style.colorScheme = 'dark';
+  }, [state.theme]);
+
+  /* -------------------------- responsive -------------------------------- */
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
   }, []);
 
+  /* ------------------- splash solo la primera vez ----------------------- */
   useEffect(() => {
-    document.body.setAttribute('data-theme', theme);
-    localStorage.setItem('app-theme', theme);
-  }, [theme]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 2200);
-    return () => clearTimeout(timer);
+    const seen = safeGetItem('app-seen-splash');
+    if (seen) {
+      setBooting(false);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      setBooting(false);
+      try {
+        localStorage.setItem('app-seen-splash', '1');
+      } catch {
+        /* almacenamiento bloqueado: el splash saldrá de nuevo, no es crítico */
+      }
+    }, 1400);
+    return () => clearTimeout(t);
   }, []);
 
-  // On mobile, hide server sidebar when in chat (DM or channel)
-  const showServerSidebar = !isMobile || (!selectedDM && !selectedChannel);
+  /* ------------------------ redimensionar sidebar ----------------------- */
+  const startResize = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      setDragging(true);
+      const startX = e.clientX;
+      const startWidth = sidebarWidth;
+      const onMove = (ev: PointerEvent) => {
+        const next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + ev.clientX - startX));
+        setSidebarWidth(next);
+      };
+      const onUp = () => {
+        setDragging(false);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setSidebarWidth((w) => {
+          try {
+            localStorage.setItem(SIDEBAR_KEY, String(w));
+          } catch {
+            /* ignorado */
+          }
+          return w;
+        });
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [sidebarWidth],
+  );
 
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    resizeRef.current = { startX: e.clientX, startWidth: sidebarWidth };
+  /* ------------------------------ router -------------------------------- */
+  const activeServer = state.servers.find((s) => s.id === state.activeServerId) ?? state.servers[0];
 
-    const onMove = (ev: PointerEvent) => {
-      if (!resizeRef.current) return;
-      const delta = ev.clientX - resizeRef.current.startX;
-      const next = Math.min(380, Math.max(220, resizeRef.current.startWidth + delta));
-      setSidebarWidth(next);
-    };
+  const resolvedChannel = useMemo(() => {
+    if (route.name !== 'channel') return null;
+    const server = state.servers.find((s) => s.id === route.serverId);
+    if (!server) return null;
+    const channel =
+      server.channels.find((c) => c.id === route.channelId) ??
+      server.channels.find((c) => c.type === 'text') ??
+      server.channels[0];
+    return channel ? { server, channel } : null;
+  }, [route, state.servers]);
 
-    const onUp = () => {
-      resizeRef.current = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
+  const resolvedDm = useMemo(() => {
+    if (route.name !== 'dm') return null;
+    const dm = state.dms.find((d) => d.id === route.conversationId);
+    const user = dm ? state.users[dm.userId] : undefined;
+    return dm && user ? { dm, user } : null;
+  }, [route, state.dms, state.users]);
 
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+  // Sincroniza el servidor activo cuando la URL apunta a otro.
+  useEffect(() => {
+    if (resolvedChannel && resolvedChannel.server.id !== state.activeServerId) {
+      actions.setActiveServer(resolvedChannel.server.id);
+    }
+  }, [resolvedChannel, state.activeServerId]);
+
+  const unreadMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const dm of state.dms) map[dm.id] = unreadCount(state, dm.id);
+    return map;
+  }, [state]);
+
+  /* ----------------------------- atajos --------------------------------- */
+  const hotkeys = useMemo(
+    () => ({
+      'mod+k': (e: KeyboardEvent) => {
+        e.preventDefault();
+        document.getElementById('dm-search')?.focus();
+      },
+      escape: () => {
+        setMembersOpen(false);
+        setSettingsOpen(false);
+      },
+      'mod+,': (e: KeyboardEvent) => {
+        e.preventDefault();
+        setSettingsOpen(true);
+      },
+    }),
+    [],
+  );
+  useHotkeys(hotkeys);
+
+  /* ---------------------------- navegación ------------------------------ */
+  const goHome = () => navigate({ name: 'home' });
+  const goServer = (serverId: string) => {
+    const server = state.servers.find((s) => s.id === serverId);
+    const first = server?.channels.find((c) => c.type === 'text') ?? server?.channels[0];
+    navigate({ name: 'channel', serverId, channelId: first?.id });
   };
-
-  const handleHomeClick = () => {
-    setIsHome(true);
-    setSelectedDM(null);
-    setSelectedChannel(null);
+  const goChannel = (channelId: string) => {
+    if (!resolvedChannel) return;
+    navigate({ name: 'channel', serverId: resolvedChannel.server.id, channelId });
   };
+  const goDm = (conversationId: string) => navigate({ name: 'dm', conversationId });
 
-  const handleServerClick = () => {
-    setIsHome(false);
-    setSelectedDM(null);
-    setSelectedChannel(null);
-  };
+  const inHome = route.name === 'home' || route.name === 'dm' || route.name === 'notFound';
+  const sidebarOpenOnMobile = isMobile;
+  const showHomeSidebar = inHome && !(isMobile && resolvedDm);
+  const showChannelSidebar = !inHome && !(isMobile && resolvedChannel);
 
-  const handleOpenDM = (id: string) => {
-    setSelectedDM(id);
-  };
+  const mainContent = () => {
+    if (route.name === 'dm' && resolvedDm) {
+      return (
+        <DmView
+          conversationId={resolvedDm.dm.id}
+          user={resolvedDm.user}
+          users={state.users}
+          messages={state.messages[resolvedDm.dm.id] ?? []}
+          musicVisible={musicVisible}
+          onToggleMusic={() => setMusicVisible((v) => !v)}
+          onBack={goHome}
+        />
+      );
+    }
 
-  const handleCloseDM = () => {
-    setSelectedDM(null);
-  };
+    if (route.name === 'channel' && resolvedChannel) {
+      return (
+        <ChannelView
+          serverId={resolvedChannel.server.id}
+          channel={resolvedChannel.channel}
+          users={state.users}
+          messages={state.messages[resolvedChannel.channel.id] ?? []}
+          musicVisible={musicVisible}
+          onToggleMusic={() => setMusicVisible((v) => !v)}
+          onBack={goHome}
+          onToggleMembers={() => setMembersOpen((v) => !v)}
+          membersOpen={membersOpen}
+        />
+      );
+    }
 
-  const handleSelectChannel = (id: string | null) => {
-    setSelectedChannel(id);
-  };
+    if (route.name === 'notFound') {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+          <h2 className="text-xl font-bold text-(--app-text) mb-2">No encontramos esa página</h2>
+          <p className="text-sm text-(--app-text)/70 mb-4">
+            La ruta <code className="px-1 rounded bg-(--app-bg-3)">{route.path}</code> no existe.
+          </p>
+          <button
+            type="button"
+            onClick={goHome}
+            className="px-4 py-2 rounded-lg bg-[#5865F2] text-white text-sm font-medium hover:bg-[#4752C4]"
+          >
+            Volver al inicio
+          </button>
+        </div>
+      );
+    }
 
-  const handleCloseChannel = () => {
-    setSelectedChannel(null);
+    return (
+      <HomePage
+        servers={state.servers}
+        users={state.users}
+        dms={state.dms}
+        messages={state.messages}
+        unread={unreadMap}
+        profileName={state.profile.name}
+        musicVisible={musicVisible}
+        onToggleMusic={() => setMusicVisible((v) => !v)}
+        onOpenDm={goDm}
+        onOpenChannel={(serverId, channelId) => navigate({ name: 'channel', serverId, channelId })}
+      />
+    );
   };
 
   return (
-    <div className="size-full flex flex-col bg-(--app-bg-1) font-['Inter',sans-serif] overflow-hidden">
-      {/* Main Content */}
+    <div className="size-full flex flex-col bg-(--app-bg-1) font-['Inter',sans-serif] overflow-hidden text-(--app-text)">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:bg-[#5865F2] focus:text-white focus:rounded-md"
+      >
+        Saltar al contenido
+      </a>
+
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Server Navigation Sidebar - Hidden on mobile when in chat */}
-        {showServerSidebar && (
-          <div className="w-[72px] flex-shrink-0">
-            <ServerSidebar
-              activeView={isHome ? 'home' : 'server'}
-              onHomeClick={handleHomeClick}
-              onServerClick={handleServerClick}
+        {/* Barra de servidores */}
+        {(sidebarOpenOnMobile ? !resolvedDm && !resolvedChannel : true) && (
+          <ServerSidebar
+            servers={state.servers}
+            activeServerId={activeServer?.id ?? ''}
+            activeView={inHome ? 'home' : 'server'}
+            onHomeClick={goHome}
+            onServerClick={goServer}
+          />
+        )}
+
+        {/* Barra lateral secundaria */}
+        {showHomeSidebar && (
+          <div
+            className="flex-shrink-0 h-full"
+            style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}
+          >
+            <HomeSidebar
+              dms={state.dms}
+              users={state.users}
+              messages={state.messages}
+              unread={unreadMap}
+              selected={resolvedDm?.dm.id ?? null}
+              onSelect={goDm}
+              onBack={goHome}
             />
           </div>
         )}
 
-        {isHome ? (
-          <div className="flex-1 flex min-w-0">
-            {isMobile && selectedDM ? (
-              <>
-                {/* Mobile: DM open fullscreen */}
-                <div className="flex-1 min-w-0 flex flex-col">
-<HomePage
-                      onToggleMusic={() => setIsMusicVisible(!isMusicVisible)}
-                      musicActive={isMusicVisible}
-                      selectedDM={selectedDM}
-                      onOpenDM={handleOpenDM}
-                      onCloseDM={handleCloseDM}
-                    />
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Desktop or mobile with no DM selected */}
-                <div className="flex-1 flex min-w-0">
-                  {/* Sidebar panel: desktop fixed width, mobile takes remaining space */}
-                  <div className={`h-full ${isMobile ? 'flex-1 min-w-0' : 'flex-shrink-0'}`} style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth, minWidth: isMobile ? 0 : sidebarWidth, maxWidth: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}>
-                    <div className="h-full">
-                      <HomeSidebar
-                        selected={selectedDM}
-                        onSelect={setSelectedDM}
-                        onOpenSettings={() => setIsSettingsOpen(true)}
-                      />
-                    </div>
-                  </div>
-                  {/* Main area: hidden in mobile (DM opens fullscreen via DMChannel), visible in desktop */}
-                  <div className="hidden lg:flex-1 lg:min-w-0 lg:flex lg:flex-col">
-                    <HomePage
-                      onToggleMusic={() => setIsMusicVisible(!isMusicVisible)}
-                      musicActive={isMusicVisible}
-                      selectedDM={selectedDM}
-                      onOpenDM={handleOpenDM}
-                      onCloseDM={handleCloseDM}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="flex-1 flex min-w-0">
-            {isMobile && selectedChannel ? (
-              <>
-                {/* Mobile: Channel chat open fullscreen */}
-                <div className="flex-1 min-w-0 flex">
-                  <ChatArea
-                    onToggleMusic={() => setIsMusicVisible(!isMusicVisible)}
-                    musicActive={isMusicVisible}
-                    selectedChannel={selectedChannel}
-                    onCloseChannel={() => setSelectedChannel(null)}
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Desktop or mobile with channel list */}
-                <div className="flex-1 flex min-w-0">
-                  {/* Channel sidebar: desktop fixed width, mobile takes remaining space */}
-                  <div className={`h-full ${isMobile ? 'flex-1 min-w-0' : 'flex-shrink-0'}`} style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth, minWidth: isMobile ? 0 : sidebarWidth, maxWidth: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}>
-                    <div className="h-full">
-                      <div className="flex-1 min-w-0 h-full">
-                        <ChannelSidebar
-                          onOpenSettings={() => setIsSettingsOpen(true)}
-                          selectedChannel={selectedChannel}
-                          onSelectChannel={handleSelectChannel}
-                        />
-                      </div>
-                      <div
-                        onPointerDown={startResize}
-                        className="hidden md:flex w-1.5 h-full cursor-col-resize items-center justify-center group/rz flex-shrink-0"
-                        style={{ touchAction: 'none' }}
-                      >
-                        <div className="w-[3px] h-full bg-transparent group-hover/rz:bg-[#5865F2]/60 group-active/rz:bg-[#5865F2] transition-colors duration-150"></div>
-                      </div>
-                    </div>
-                  </div>
-                  {/* Main Area */}
-                  <div className="flex-1 min-w-0 flex">
-                    <ChatArea
-                      onToggleMusic={() => setIsMusicVisible(!isMusicVisible)}
-                      musicActive={isMusicVisible}
-                      selectedChannel={selectedChannelName}
-                      onCloseChannel={handleCloseChannel}
-                    />
-                  </div>
-                  <div
-                    className={`${
-                      showMembersList ? 'translate-x-0' : 'translate-x-full'
-                    } lg:translate-x-0 transition-transform duration-300 absolute lg:relative z-20 h-full right-0`}
-                  >
-                    <MembersList />
-                  </div>
-                </div>
-              </>
+        {showChannelSidebar && activeServer && (
+          <div className="flex-shrink-0 h-full flex" style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}>
+            <ChannelSidebar
+              server={activeServer}
+              activeChannelId={resolvedChannel?.channel.id}
+              onSelectChannel={goChannel}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onBack={goHome}
+            />
+            {!isMobile && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Redimensionar barra lateral"
+                aria-valuenow={sidebarWidth}
+                aria-valuemin={SIDEBAR_MIN}
+                aria-valuemax={SIDEBAR_MAX}
+                tabIndex={0}
+                onPointerDown={startResize}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') setSidebarWidth((w) => Math.max(SIDEBAR_MIN, w - 16));
+                  if (e.key === 'ArrowRight') setSidebarWidth((w) => Math.min(SIDEBAR_MAX, w + 16));
+                }}
+                className={`w-1.5 h-full cursor-col-resize flex-shrink-0 group/rz focus-visible:outline-none focus-visible:bg-[#5865F2]/40 ${
+                  dragging ? 'bg-[#5865F2]/60' : ''
+                }`}
+                style={{ touchAction: 'none' }}
+              >
+                <div className="w-[3px] h-full mx-auto bg-transparent group-hover/rz:bg-[#5865F2]/60 transition-colors" />
+              </div>
             )}
           </div>
         )}
 
-        {/* User Panel - Desktop: bottom bar spanning server + channel; Mobile: centered bottom bar */}
-        <UserPanel
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          width={72 + sidebarWidth}
-        />
+        {/* Contenido principal */}
+        <main id="main-content" className="flex-1 min-w-0 flex">
+          {mainContent()}
+        </main>
+
+        {/* Miembros */}
+        {!inHome && (
+          <div
+            className={`${
+              membersOpen ? 'translate-x-0' : 'translate-x-full'
+            } lg:translate-x-0 transition-transform duration-300 absolute lg:relative z-20 h-full right-0 flex-shrink-0`}
+          >
+            {isMobile && membersOpen && (
+              <IconButton
+                label="Cerrar lista de miembros"
+                className="absolute top-2 -left-11 bg-(--app-bg-2)"
+                onClick={() => setMembersOpen(false)}
+              >
+                <X className="w-5 h-5" aria-hidden />
+              </IconButton>
+            )}
+            <MembersList users={state.users} onClose={isMobile ? () => setMembersOpen(false) : undefined} />
+          </div>
+        )}
+
+        {/* Panel de usuario (escritorio) */}
+        <UserPanel onOpenSettings={() => setSettingsOpen(true)} width={72 + sidebarWidth} />
       </div>
 
-      {/* Music Player */}
-      {isMusicVisible && <MusicPlayer />}
+      {/* Barra de acciones móvil */}
+      {isMobile && (
+        <nav
+          aria-label="Navegación rápida"
+          className="h-12 flex items-center justify-between px-2 bg-(--app-bg-2) border-t border-white/10 md:hidden"
+        >
+          <IconButton label="Abrir servidores" onClick={goHome}>
+            <Menu className="w-5 h-5" aria-hidden />
+          </IconButton>
+          <span className="text-xs text-(--app-text)/60 truncate">
+            {resolvedDm?.user.name ?? (resolvedChannel ? `#${resolvedChannel.channel.name}` : 'Inicio')}
+          </span>
+          <div className="flex items-center gap-1">
+            {!inHome && (
+              <IconButton label="Lista de miembros" active={membersOpen} onClick={() => setMembersOpen((v) => !v)}>
+                <Users className="w-5 h-5" aria-hidden />
+              </IconButton>
+            )}
+            <IconButton label="Buscar" onClick={() => document.getElementById('dm-search')?.focus()}>
+              <Search className="w-5 h-5" aria-hidden />
+            </IconButton>
+            <IconButton label="Configuración" onClick={() => setSettingsOpen(true)}>
+              <SettingsIcon className="w-5 h-5" aria-hidden />
+            </IconButton>
+          </div>
+        </nav>
+      )}
 
-      {/* Settings Overlay */}
-      <SettingsOverlay
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        theme={theme}
-        onThemeChange={setTheme}
-      />
+      {musicVisible && <MusicPlayer />}
 
-      {/* Loading Screen */}
-      {isLoading && <LoadingScreen />}
+      <SettingsOverlay isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {booting && <LoadingScreen />}
     </div>
   );
 }

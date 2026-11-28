@@ -1,146 +1,441 @@
-import { ChevronDown, Hash, Volume2, Plus, Settings, Users, BellRing, Link2, Pencil, VolumeX, Trash2, ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  BellRing,
+  ChevronDown,
+  Hash,
+  Link2,
+  Pencil,
+  Plus,
+  Settings,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { Channel, Server } from '../types';
+import { actions } from '../store/store';
 import { AvatarDecoration } from './AvatarDecoration';
 import { ContextMenu, useContextMenu, type ContextMenuItem } from './ContextMenu';
+import { Modal } from './ui/Modal';
+import { IconButton } from './ui/IconButton';
 import userRowBg from '../../../img/user-row-bg.jpg';
 
-interface Channel {
-  id: string;
-  name: string;
-  type: 'text' | 'voice';
-  active?: boolean;
-}
-
 interface ChannelSidebarProps {
+  server: Server;
+  activeChannelId?: string;
+  onSelectChannel: (channelId: string) => void;
   onOpenSettings: () => void;
-  selectedChannel: string | null;
-  onSelectChannel: (id: string) => void;
+  onBack: () => void;
+  /** Contador de no leídos por canal (opcional). */
+  unreadByChannel?: Record<string, number>;
 }
 
-const textChannels: Channel[] = [
-  { id: '1', name: 'general', type: 'text', active: true },
-  { id: '2', name: 'random', type: 'text' },
-  { id: '3', name: 'memes', type: 'text' },
-  { id: '4', name: 'resources', type: 'text' },
-];
+export function ChannelSidebar({
+  server,
+  activeChannelId,
+  onSelectChannel,
+  onOpenSettings,
+  onBack,
+  unreadByChannel = {},
+}: ChannelSidebarProps) {
+  const [collapsedText, setCollapsedText] = useState(false);
+  const [collapsedVoice, setCollapsedVoice] = useState(false);
+  const [mutedChannels, setMutedChannels] = useState<Record<string, boolean>>({});
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [renameTarget, setRenameTarget] = useState<Channel | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Channel | null>(null);
+  const [activeVoiceId, setActiveVoiceId] = useState<string | null>(null);
 
-const voiceChannels: Channel[] = [
-  { id: '5', name: 'General', type: 'voice' },
-  { id: '6', name: 'Gaming', type: 'voice' },
-  { id: '7', name: 'Music', type: 'voice' },
-];
-
-export function ChannelSidebar({ onOpenSettings, selectedChannel, onSelectChannel }: ChannelSidebarProps) {
   const menu = useContextMenu<Channel>();
 
-  const buildMenuItems = (channel: Channel): ContextMenuItem[] => {
-    const isVoice = channel.type === 'voice';
-    return [
-      { id: 'read', label: 'Marcar como leído', icon: BellRing },
-      { id: 'invite', label: 'Crear invitación', icon: Link2 },
-      { id: 'sep1', label: '', separator: true },
-      { id: 'edit', label: 'Editar canal', icon: Pencil },
-      { id: 'mute', label: isVoice ? 'Silenciar canal' : 'Silenciar notificaciones', icon: VolumeX },
-      { id: 'sep2', label: '', separator: true },
-      { id: 'delete', label: 'Eliminar canal', icon: Trash2, danger: true },
-    ];
+  const textChannels = server.channels.filter((c) => c.type === 'text');
+  const voiceChannels = server.channels.filter((c) => c.type === 'voice');
+  const activeVoiceChannel = voiceChannels.find((c) => c.id === activeVoiceId) ?? null;
+
+  const buildMenu = (channel: Channel): ContextMenuItem[] => [
+    {
+      id: 'read',
+      label: 'Marcar como leído',
+      icon: BellRing,
+      onClick: () => setMutedChannels((m) => ({ ...m, [channel.id]: true })),
+    },
+    {
+      id: 'invite',
+      label: 'Copiar invitación',
+      icon: Link2,
+      onClick: () => {
+        const url = `${window.location.origin}${window.location.pathname}#/c/${server.id}/${channel.id}`;
+        void navigator.clipboard?.writeText(url).catch(() => {});
+      },
+    },
+    { id: 'sep1', label: '', separator: true },
+    {
+      id: 'edit',
+      label: 'Editar canal',
+      icon: Pencil,
+      onClick: () => {
+        setRenameTarget(channel);
+        setRenameValue(channel.name);
+      },
+    },
+    {
+      id: 'mute',
+      label: channel.type === 'voice' ? 'Silenciar canal' : 'Silenciar notificaciones',
+      icon: VolumeX,
+      onClick: () => setMutedChannels((m) => ({ ...m, [channel.id]: !m[channel.id] })),
+    },
+    { id: 'sep2', label: '', separator: true },
+    {
+      id: 'delete',
+      label: 'Eliminar canal',
+      icon: Trash2,
+      danger: true,
+      disabled: server.channels.length <= 1,
+      onClick: () => setDeleteTarget(channel),
+    },
+  ];
+
+  const submitCreate = () => {
+    const id = actions.createChannel(server.id, newName);
+    if (id) {
+      onSelectChannel(id);
+      setCreateOpen(false);
+      setNewName('');
+    }
+  };
+
+  const submitRename = () => {
+    if (renameTarget && renameValue.trim()) {
+      actions.renameChannel(server.id, renameTarget.id, renameValue);
+    }
+    setRenameTarget(null);
+  };
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    actions.deleteChannel(server.id, deleteTarget.id);
+    if (activeChannelId === deleteTarget.id) {
+      const fallback = server.channels.find((c) => c.id !== deleteTarget.id && c.type === 'text');
+      if (fallback) onSelectChannel(fallback.id);
+    }
+    setDeleteTarget(null);
   };
 
   return (
     <div className="w-full h-full bg-(--app-bg-2) flex flex-col border-r border-white/5">
-      {/* Server Header */}
-      <div className="h-12 px-4 flex items-center justify-between border-b border-white/10 shadow-lg backdrop-blur-sm bg-(--app-bg-2)/80">
-        <div className="flex items-center gap-2">
-          <button
-            className="md:hidden p-1.5 hover:bg-(--app-bg-3)/50 rounded-md transition-colors duration-200"
-            onClick={() => onSelectChannel(null)}
-            aria-label="Volver"
-          >
-            <ArrowLeft className="w-5 h-5 text-(--app-text)" />
-          </button>
-          <h3 className="font-semibold text-(--app-text) truncate flex-1">Mi Servidor Premium</h3>
+      {/* Cabecera del servidor */}
+      <div className="h-12 px-3 flex items-center justify-between border-b border-white/10 bg-(--app-bg-2)/90">
+        <div className="flex items-center gap-2 min-w-0">
+          <IconButton label="Volver a Inicio" size="sm" onClick={onBack} className="md:hidden">
+            <ArrowLeft className="w-5 h-5" aria-hidden />
+          </IconButton>
+          <h1 className="font-semibold text-(--app-text) truncate text-sm">{server.name}</h1>
+          <ChevronDown className="w-4 h-4 text-(--app-text)/60 flex-shrink-0" aria-hidden />
         </div>
-        <ChevronDown className="w-5 h-5 text-(--app-text)" />
+        <IconButton label="Ajustes del servidor" size="sm" onClick={onOpenSettings}>
+          <Settings className="w-4 h-4" aria-hidden />
+        </IconButton>
       </div>
 
-      {/* Channels List */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 md:pb-16 scrollbar-thin scrollbar-thumb-(--app-bg-3) scrollbar-track-transparent">
-        {/* Text Channels */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between px-2 mb-2 group">
-            <div className="flex items-center gap-1 text-xs font-medium text-(--app-text)/60 uppercase tracking-wide">
-              <ChevronDown className="w-3 h-3" />
-              <span>Canales de texto</span>
-            </div>
-            <Plus className="w-4 h-4 text-(--app-text)/60 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:text-(--app-text)" />
-          </div>
+      {/* Listas */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 md:pb-16 scrollbar-thin">
+        <ChannelGroup
+          label="Canales de texto"
+          collapsed={collapsedText}
+          onToggle={() => setCollapsedText((v) => !v)}
+          onCreate={() => setCreateOpen(true)}
+          createLabel="Crear canal de texto"
+        >
           {textChannels.map((channel) => (
-            <button
+            <ChannelButton
               key={channel.id}
+              channel={channel}
+              active={activeChannelId === channel.id}
+              muted={mutedChannels[channel.id]}
+              unread={unreadByChannel[channel.id] ?? 0}
               onClick={() => onSelectChannel(channel.id)}
-              onContextMenu={(e) => menu.open(e, channel)}
-              className={`w-full min-w-0 flex items-center gap-2 px-3 py-1.5 rounded-lg mb-0.5 group transition-all duration-200 ${
-                selectedChannel === channel.id
-                  ? 'bg-(--app-bg-3)/80 text-white backdrop-blur-sm'
-                  : 'text-(--app-text)/60 hover:bg-(--app-bg-3)/50 hover:text-(--app-text)'
-              }`}
-            >
-              <Hash className="w-5 h-5 text-(--app-text)/40 group-hover:text-(--app-text)/60" />
-              <span className="font-medium text-sm truncate">{channel.name}</span>
-            </button>
+              onContext={(e) => menu.open(e, channel)}
+            />
           ))}
-          
-          {/* Create Channel Button */}
-          <button className="w-full min-w-0 flex items-center gap-2 px-3 py-1.5 rounded-lg mt-2 text-(--app-text)/60 hover:text-[#5865F2] transition-colors duration-200 border border-[#5865F2]/20 bg-(--app-bg-1)/50 backdrop-blur-sm hover:bg-[#5865F2]/10 hover:border-[#5865F2]/50 hover:shadow-lg hover:shadow-[#5865F2]/20">
-            <Plus className="w-4 h-4" />
-            <span className="font-medium text-sm truncate">Crear Canal</span>
-          </button>
-        </div>
+          {textChannels.length === 0 && (
+            <p className="px-3 py-2 text-xs text-(--app-text)/50">No hay canales de texto.</p>
+          )}
+        </ChannelGroup>
 
-        {/* Voice Channels */}
-        <div>
-          <div className="flex items-center justify-between px-2 mb-2 group">
-            <div className="flex items-center gap-1 text-xs font-medium text-(--app-text)/60 uppercase tracking-wide">
-              <ChevronDown className="w-3 h-3" />
-              <span>Canales de voz</span>
-            </div>
-            <Plus className="w-4 h-4 text-(--app-text)/60 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:text-(--app-text)" />
-          </div>
+        <ChannelGroup
+          label="Canales de voz"
+          collapsed={collapsedVoice}
+          onToggle={() => setCollapsedVoice((v) => !v)}
+          createLabel="Crear canal de voz"
+          onCreate={() => {
+            const name = window.prompt('Nombre del canal de voz');
+            if (name) actions.createChannel(server.id, name, 'voice');
+          }}
+        >
           {voiceChannels.map((channel) => (
-            <button
+            <ChannelButton
               key={channel.id}
-              onClick={() => onSelectChannel(channel.id)}
-              onContextMenu={(e) => menu.open(e, channel)}
-              className="w-full min-w-0 flex items-center gap-2 px-3 py-1.5 rounded-lg mb-0.5 text-(--app-text)/60 hover:bg-(--app-bg-3)/50 hover:text-(--app-text) group transition-all duration-200"
-            >
-              <Volume2 className="w-5 h-5 text-(--app-text)/40 group-hover:text-(--app-text)/60" />
-              <span className="font-medium text-sm truncate">{channel.name}</span>
-            </button>
+              channel={channel}
+              active={activeVoiceId === channel.id}
+              muted={mutedChannels[channel.id]}
+              onClick={() => setActiveVoiceId(activeVoiceId === channel.id ? null : channel.id)}
+              onContext={(e) => menu.open(e, channel)}
+            />
           ))}
-        </div>
+
+          {activeVoiceChannel && (
+            <div className="mt-2 rounded-lg border border-[#3BA55D]/30 bg-[#3BA55D]/10 p-2.5">
+              <p className="text-xs font-semibold text-[#3BA55D] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#3BA55D] animate-pulse" aria-hidden />
+                Conectado a {activeVoiceChannel.name}
+              </p>
+              <p className="text-[11px] text-(--app-text)/70 mt-1">
+                La voz en tiempo real necesita WebRTC y un servidor de señalización.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveVoiceId(null)}
+                className="mt-2 w-full text-xs px-2 py-1.5 rounded-md bg-[#ED4245] text-white hover:bg-[#C0353B]"
+              >
+                Desconectar
+              </button>
+            </div>
+          )}
+        </ChannelGroup>
       </div>
 
-      {/* Context Menu */}
+      {/* Panel de usuario mini (móvil) */}
+      <div className="md:hidden relative flex items-center gap-2 px-3 py-2 border-t border-white/10">
+        <img src={userRowBg} alt="" aria-hidden className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" />
+        <div className="relative">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center text-xs font-semibold text-white">
+            JD
+          </div>
+          <AvatarDecoration size={36} />
+        </div>
+        <span className="relative text-sm font-medium text-(--app-text) truncate">JohnDoe</span>
+        <IconButton label="Abrir configuración" size="sm" className="relative ml-auto" onClick={onOpenSettings}>
+          <Settings className="w-4 h-4" aria-hidden />
+        </IconButton>
+      </div>
+
+      {/* Menú contextual */}
       {menu.state.open && menu.state.target && (
         <ContextMenu
           x={menu.state.x}
           y={menu.state.y}
-          items={buildMenuItems(menu.state.target)}
+          items={buildMenu(menu.state.target)}
           onClose={menu.close}
+          label={`Acciones del canal ${menu.state.target.name}`}
           header={
             <div className="flex items-center gap-2">
               {menu.state.target.type === 'text' ? (
-                <Hash className="w-4 h-4 text-(--app-text)/60" />
+                <Hash className="w-4 h-4 text-(--app-text)/70" aria-hidden />
               ) : (
-                <Volume2 className="w-4 h-4 text-(--app-text)/60" />
+                <Volume2 className="w-4 h-4 text-(--app-text)/70" aria-hidden />
               )}
               <p className="text-sm font-semibold text-(--app-text) truncate">
-                {menu.state.target.type === 'text' ? '#' : ''}
                 {menu.state.target.name}
               </p>
             </div>
           }
         />
       )}
+
+      {/* Crear canal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Crear canal"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4)"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={submitCreate}
+              disabled={!newName.trim()}
+              className="px-4 py-2 rounded-lg bg-[#5865F2] text-white text-sm font-medium hover:bg-[#4752C4] disabled:opacity-40"
+            >
+              Crear canal
+            </button>
+          </>
+        }
+      >
+        <label htmlFor="new-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
+          Nombre del canal
+        </label>
+        <div className="flex items-center gap-2 bg-(--app-bg-2) rounded-lg px-3 border border-white/10 focus-within:border-[#5865F2]/60">
+          <Hash className="w-4 h-4 text-(--app-text)/50" aria-hidden />
+          <input
+            id="new-channel"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submitCreate()}
+            placeholder="nuevo-canal"
+            className="flex-1 bg-transparent py-2.5 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none"
+          />
+        </div>
+        <p className="text-xs text-(--app-text)/60 mt-2">
+          Se guardará en este navegador y aparecerá al instante en la lista.
+        </p>
+      </Modal>
+
+      {/* Renombrar */}
+      <Modal
+        open={!!renameTarget}
+        onClose={() => setRenameTarget(null)}
+        title="Editar canal"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setRenameTarget(null)}
+              className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4)"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={submitRename}
+              className="px-4 py-2 rounded-lg bg-[#3BA55D] text-white text-sm font-medium hover:bg-[#2D8049]"
+            >
+              Guardar
+            </button>
+          </>
+        }
+      >
+        <label htmlFor="rename-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
+          Nuevo nombre
+        </label>
+        <input
+          id="rename-channel"
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submitRename()}
+          className="w-full px-3 py-2.5 bg-(--app-bg-2) rounded-lg border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#5865F2]/60"
+        />
+      </Modal>
+
+      {/* Eliminar */}
+      <Modal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Eliminar canal"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4)"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={confirmDelete}
+              className="px-4 py-2 rounded-lg bg-[#ED4245] text-white text-sm font-medium hover:bg-[#C0353B]"
+            >
+              Eliminar
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-(--app-text)/85">
+          ¿Seguro que quieres eliminar <strong>#{deleteTarget?.name}</strong>? Se borrarán también sus
+          mensajes. Esta acción no se puede deshacer.
+        </p>
+      </Modal>
     </div>
+  );
+}
+
+function ChannelGroup({
+  label,
+  collapsed,
+  onToggle,
+  onCreate,
+  createLabel,
+  children,
+}: {
+  label: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  onCreate: () => void;
+  createLabel: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mb-4">
+      <div className="flex items-center justify-between px-1 mb-2 group">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          className="flex items-center gap-1 text-xs font-medium text-(--app-text)/70 uppercase tracking-wide hover:text-(--app-text)"
+        >
+          <ChevronDown
+            className={`w-3 h-3 transition-transform ${collapsed ? '-rotate-90' : ''}`}
+            aria-hidden
+          />
+          {label}
+        </button>
+        <IconButton label={createLabel} size="sm" onClick={onCreate} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+          <Plus className="w-4 h-4" aria-hidden />
+        </IconButton>
+      </div>
+      {!collapsed && <div>{children}</div>}
+    </section>
+  );
+}
+
+function ChannelButton({
+  channel,
+  active,
+  muted,
+  unread = 0,
+  onClick,
+  onContext,
+}: {
+  channel: Channel;
+  active: boolean;
+  muted?: boolean;
+  unread?: number;
+  onClick: () => void;
+  onContext: (e: React.MouseEvent) => void;
+}) {
+  const Icon = channel.type === 'text' ? Hash : Volume2;
+  const bold = unread > 0 && !active;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onContextMenu={onContext}
+      aria-current={active ? 'page' : undefined}
+      className={`w-full min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md mb-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+        active
+          ? 'bg-(--app-bg-3) text-white'
+          : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60 hover:text-(--app-text)'
+      }`}
+    >
+      <Icon className="w-4 h-4 text-(--app-text)/50 flex-shrink-0" aria-hidden />
+      <span className={`text-sm truncate flex-1 text-left ${bold ? 'font-semibold text-(--app-text)' : 'font-medium'}`}>
+        {channel.name}
+      </span>
+      {muted && <VolumeX className="w-3.5 h-3.5 text-(--app-text)/40" aria-label="Silenciado" />}
+      {unread > 0 && !active && (
+        <span className="min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+          {unread}
+          <span className="sr-only"> mensajes sin leer</span>
+        </span>
+      )}
+    </button>
   );
 }

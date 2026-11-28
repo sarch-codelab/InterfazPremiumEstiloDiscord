@@ -1,318 +1,431 @@
-import { useState } from 'react';
-import { X, User, Bell, Shield, Palette, Keyboard, MessageSquare, Check } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bell,
+  Check,
+  Keyboard,
+  MessageSquare,
+  Palette,
+  RotateCcw,
+  Shield,
+  Trash2,
+  Upload,
+  User,
+  X,
+} from 'lucide-react';
+import type { ThemeId } from '../types';
+import { actions, useAppState } from '../store/store';
+import { IconButton } from './ui/IconButton';
 
 interface SettingsOverlayProps {
   isOpen: boolean;
   onClose: () => void;
-  theme: string;
-  onThemeChange: (theme: string) => void;
 }
 
-const settingsCategories = [
+const categories = [
   { icon: User, label: 'Mi Cuenta' },
+  { icon: Palette, label: 'Apariencia' },
   { icon: Bell, label: 'Notificaciones' },
   { icon: Shield, label: 'Privacidad' },
-  { icon: Palette, label: 'Apariencia' },
   { icon: Keyboard, label: 'Atajos' },
   { icon: MessageSquare, label: 'Texto y Chat' },
+] as const;
+
+const themeOptions: { id: ThemeId; name: string; description: string; swatches: string[] }[] = [
+  { id: 'default', name: 'Predeterminado', description: 'Oscuro equilibrado', swatches: ['#0d0d0d', '#1a1a1a', '#2b2b2b'] },
+  { id: 'deep', name: 'Negro profundo', description: 'Negro puro, máximo contraste', swatches: ['#000000', '#0a0a0a', '#151515'] },
+  { id: 'gray', name: 'Gris oscuro', description: 'Tonos grises estilo Discord', swatches: ['#202225', '#2b2d31', '#383a40'] },
 ];
 
-const themeOptions = [
-  {
-    id: 'default',
-    name: 'Predeterminado',
-    description: 'El tema oscuro actual de la app',
-    swatches: ['#0d0d0d', '#1a1a1a', '#2b2b2b'],
-  },
-  {
-    id: 'deep',
-    name: 'Negro profundo',
-    description: 'Negro puro con contraste mínimo',
-    swatches: ['#000000', '#0a0a0a', '#151515'],
-  },
-  {
-    id: 'gray',
-    name: 'Gris oscuro',
-    description: 'Tonos grises estilo Discord',
-    swatches: ['#202225', '#2b2d31', '#383a40'],
-  },
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
+const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+const shortcuts = [
+  { keys: ['Ctrl', 'K'], action: 'Buscar (en el chat)' },
+  { keys: ['Esc'], action: 'Cerrar menús y diálogos' },
+  { keys: ['Enter'], action: 'Enviar mensaje' },
+  { keys: ['Shift', 'Enter'], action: 'Salto de línea' },
+  { keys: ['↑'], action: 'Editar el último mensaje propio' },
 ];
 
-export function SettingsOverlay({ isOpen, onClose, theme, onThemeChange }: SettingsOverlayProps) {
-  const [activeCategory, setActiveCategory] = useState(0);
-  const [banner, setBanner] = useState<string | null>(null);
-  const [avatar, setAvatar] = useState<string | null>(null);
+export function SettingsOverlay({ isOpen, onClose }: SettingsOverlayProps) {
+  const state = useAppState();
+  const [category, setCategory] = useState(0);
+  const [nameDraft, setNameDraft] = useState(state.profile.name);
+  const [handleDraft, setHandleDraft] = useState(state.profile.handle);
+  const [error, setError] = useState<string | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  const handleFileChange = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    setter: (value: string) => void
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  useEffect(() => {
+    if (isOpen) {
+      setNameDraft(state.profile.name);
+      setHandleDraft(state.profile.handle);
+      setError(null);
+    }
+  }, [isOpen, state.profile.name, state.profile.handle]);
+
+  // Escape para cerrar + foco inicial.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.querySelector<HTMLElement>('button, input')?.focus();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus?.();
+    };
+  }, [isOpen, onClose]);
+
+  /**
+   * Lee la imagen validando tipo y tamaño antes de convertirla a data URL.
+   * Sin estas comprobaciones un archivo de 30 MB bloquearía la pestaña.
+   */
+  const readImage = (file: File, onLoad: (dataUrl: string) => void) => {
+    setError(null);
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setError('Formato no admitido. Usa PNG, JPG, WEBP o GIF.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError(`La imagen pesa ${(file.size / 1024 / 1024).toFixed(1)} MB. El máximo es 3 MB.`);
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => setter(reader.result as string);
+    reader.onload = () => onLoad(reader.result as string);
+    reader.onerror = () => setError('No se pudo leer el archivo.');
     reader.readAsDataURL(file);
-    e.target.value = '';
+  };
+
+  const saveProfile = () => {
+    const name = nameDraft.trim();
+    const handle = handleDraft.trim().replace(/^@/, '');
+    if (!name || !handle) {
+      setError('El nombre y el usuario no pueden estar vacíos.');
+      return;
+    }
+    actions.updateProfile({ name, handle });
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1600);
   };
 
   if (!isOpen) return null;
 
-  const renderContent = () => {
-    if (activeCategory === 3) {
-      return (
-        <div className="max-w-2xl space-y-6">
-          {/* Theme Selection */}
-          <div className="bg-(--app-bg-2)/50 backdrop-blur-sm rounded-xl p-6 border border-white/5">
-            <h3 className="font-semibold text-(--app-text) mb-1">Tema de la aplicación</h3>
-            <p className="text-sm text-(--app-text)/60 mb-4">
-              Elige el estilo de color de toda la interfaz.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {themeOptions.map((option) => {
-                const selected = theme === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => onThemeChange(option.id)}
-                    className={`relative text-left rounded-xl border p-4 transition-all duration-200 ${
-                      selected
-                        ? 'border-[#5865F2] bg-(--app-bg-2) shadow-lg shadow-[#5865F2]/20'
-                        : 'border-white/10 bg-(--app-bg-2)/50 hover:border-[#5865F2]/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 mb-3">
-                      {option.swatches.map((c) => (
-                        <div
-                          key={c}
-                          className="w-6 h-6 rounded-full border border-white/10"
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </div>
-                    <div className="text-sm font-semibold text-(--app-text) mb-0.5">{option.name}</div>
-                    <div className="text-xs text-(--app-text)/60 leading-snug">{option.description}</div>
-                    {selected && (
-                      <div className="absolute top-3 right-3 w-5 h-5 rounded-full bg-[#5865F2] flex items-center justify-center">
-                        <Check className="w-3.5 h-3.5 text-white" />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              onClick={onClose}
-              className="px-6 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) font-medium rounded-lg transition-all duration-200"
-            >
-              Cancelar
-            </button>
-            <button
-              onClick={onClose}
-              className="px-6 py-2.5 bg-[#3BA55D] hover:bg-[#2D8049] text-white font-medium rounded-lg transition-all duration-200 shadow-lg shadow-[#3BA55D]/30 hover:shadow-[#3BA55D]/50"
-            >
-              Hecho
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (activeCategory === 0) {
-      return (
-        <div className="max-w-2xl space-y-6">
-          {/* Profile Section */}
-          <div className="bg-(--app-bg-2)/50 backdrop-blur-sm rounded-xl border border-white/5 overflow-hidden">
-            {/* Banner */}
-            <div className="relative h-24 sm:h-32">
-              {banner ? (
-                <img src={banner} alt="Banner de perfil" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-r from-[#5865F2] via-[#3BA55D] to-[#F0B232] opacity-60"></div>
-              )}
-              <div className="absolute bottom-2 right-2 flex items-center gap-2">
-                <label className="px-3 py-1.5 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white text-xs font-medium rounded-md cursor-pointer transition-colors">
-                  Cambiar banner
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleFileChange(e, setBanner)}
-                  />
-                </label>
-                {banner && (
-                  <button
-                    onClick={() => setBanner(null)}
-                    className="px-3 py-1.5 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white text-xs font-medium rounded-md transition-colors"
-                  >
-                    Eliminar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="p-6">
-              <h3 className="font-semibold text-(--app-text) mb-4">Perfil</h3>
-              <div className="flex items-center gap-4">
-                <div className="relative group cursor-pointer -mt-20">
-                  <div className="w-20 h-20 rounded-full bg-(--app-bg-3) ring-4 ring-(--app-bg-2) flex items-center justify-center font-bold text-2xl text-white shadow-lg overflow-hidden">
-                    {avatar ? (
-                      <img src={avatar} alt="Avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      'JD'
-                    )}
-                  </div>
-                  <label className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer">
-                    <span className="text-xs text-white font-medium">Cambiar</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleFileChange(e, setAvatar)}
-                    />
-                  </label>
-                </div>
-                <div className="flex-1">
-                  <div className="mb-3">
-                    <label className="text-xs font-semibold text-(--app-text)/60 uppercase tracking-wide mb-2 block">
-                      Nombre de usuario
-                    </label>
-                    <input
-                      type="text"
-                      defaultValue="JohnDoe"
-                      className="w-full px-4 py-2.5 bg-(--app-bg-1) text-(--app-text) border border-white/5 rounded-lg focus:outline-none focus:border-[#5865F2]/50 focus:shadow-lg focus:shadow-[#5865F2]/20 transition-all duration-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-(--app-text)/60 uppercase tracking-wide mb-2 block">
-                      Etiqueta
-                    </label>
-                    <input
-                      type="text"
-                      defaultValue="#1234"
-                      className="w-full px-4 py-2.5 bg-(--app-bg-1) text-(--app-text) border border-white/5 rounded-lg focus:outline-none focus:border-[#5865F2]/50 focus:shadow-lg focus:shadow-[#5865F2]/20 transition-all duration-200"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Email Section */}
-          <div className="bg-(--app-bg-2)/50 backdrop-blur-sm rounded-xl p-6 border border-white/5">
-            <h3 className="font-semibold text-(--app-text) mb-4">Correo Electrónico</h3>
-            <input
-              type="email"
-              defaultValue="johndoe@example.com"
-              className="w-full px-4 py-2.5 bg-(--app-bg-1) text-(--app-text) border border-white/5 rounded-lg focus:outline-none focus:border-[#5865F2]/50 focus:shadow-lg focus:shadow-[#5865F2]/20 transition-all duration-200"
-            />
-          </div>
-
-          {/* Password Section */}
-          <div className="bg-(--app-bg-2)/50 backdrop-blur-sm rounded-xl p-6 border border-white/5">
-            <h3 className="font-semibold text-(--app-text) mb-4">Contraseña</h3>
-            <button className="px-4 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-medium rounded-lg transition-all duration-200 shadow-lg shadow-[#5865F2]/30 hover:shadow-[#5865F2]/50">
-              Cambiar Contraseña
-            </button>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              onClick={onClose}
-              className="px-6 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) font-medium rounded-lg transition-all duration-200"
-            >
-              Cancelar
-            </button>
-            <button className="px-6 py-2.5 bg-[#3BA55D] hover:bg-[#2D8049] text-white font-medium rounded-lg transition-all duration-200 shadow-lg shadow-[#3BA55D]/30 hover:shadow-[#3BA55D]/50">
-              Guardar Cambios
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const category = settingsCategories[activeCategory];
-    return (
-      <div className="max-w-2xl">
-        <div className="bg-(--app-bg-2)/50 backdrop-blur-sm rounded-xl p-6 border border-white/5">
-          <h3 className="font-semibold text-(--app-text) mb-2">{category.label}</h3>
-          <p className="text-sm text-(--app-text)/60">
-            Esta sección aún no tiene configuraciones disponibles.
-          </p>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-5xl h-[92vh] sm:h-[85vh] bg-(--app-bg-1)/95 backdrop-blur-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-white/10 flex overflow-hidden animate-in zoom-in-95 duration-300">
-        {/* Sidebar */}
-        <div className="hidden sm:block w-64 bg-(--app-bg-2)/80 backdrop-blur-sm p-4 border-r border-white/5 flex-shrink-0">
-          <div className="mb-6">
-            <h3 className="text-xs font-semibold text-(--app-text)/60 uppercase tracking-wide mb-3">
-              Configuración
-            </h3>
-            <div className="space-y-1">
-              {settingsCategories.map((category, idx) => (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md animate-in fade-in duration-150"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configuración"
+        className="w-full max-w-5xl h-[92vh] sm:h-[85vh] bg-(--app-bg-1) rounded-t-2xl sm:rounded-2xl shadow-2xl border border-white/10 flex overflow-hidden"
+      >
+        {/* Navegación */}
+        <nav aria-label="Secciones de configuración" className="hidden sm:block w-60 bg-(--app-bg-2) p-3 border-r border-white/10 flex-shrink-0">
+          <h2 className="text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide px-2 mb-3">
+            Configuración
+          </h2>
+          <ul className="space-y-1">
+            {categories.map((cat, idx) => (
+              <li key={cat.label}>
                 <button
-                  key={idx}
-                  onClick={() => setActiveCategory(idx)}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-200 ${
-                    activeCategory === idx
-                      ? 'bg-(--app-bg-3)/80 text-white shadow-lg shadow-[#5865F2]/10'
-                      : 'text-(--app-text)/60 hover:bg-(--app-bg-3)/50 hover:text-(--app-text)'
+                  type="button"
+                  onClick={() => setCategory(idx)}
+                  aria-current={category === idx ? 'page' : undefined}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                    category === idx
+                      ? 'bg-(--app-bg-3) text-white font-medium'
+                      : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60 hover:text-(--app-text)'
                   }`}
                 >
-                  <category.icon className="w-4 h-4" />
-                  <span className="text-sm font-medium">{category.label}</span>
+                  <cat.icon className="w-4 h-4" aria-hidden />
+                  {cat.label}
                 </button>
-              ))}
-            </div>
-          </div>
-        </div>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        {/* Content */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Mobile Category Tabs */}
-          <div className="sm:hidden flex gap-2 overflow-x-auto px-4 py-3 border-b border-white/5 bg-(--app-bg-2)/80">
-            {settingsCategories.map((category, idx) => (
+          {/* Tabs móvil */}
+          <div className="sm:hidden flex gap-2 overflow-x-auto px-3 py-2 border-b border-white/10">
+            {categories.map((cat, idx) => (
               <button
-                key={idx}
-                onClick={() => setActiveCategory(idx)}
-                className={`flex-shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 ${
-                  activeCategory === idx
-                    ? 'bg-(--app-bg-3)/80 text-white'
-                    : 'text-(--app-text)/60 bg-(--app-bg-2)/50'
+                key={cat.label}
+                type="button"
+                onClick={() => setCategory(idx)}
+                aria-current={category === idx ? 'page' : undefined}
+                className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs ${
+                  category === idx ? 'bg-(--app-bg-3) text-white' : 'text-(--app-text)/70'
                 }`}
               >
-                <category.icon className="w-4 h-4" />
-                {category.label}
+                {cat.label}
               </button>
             ))}
           </div>
 
-          {/* Header */}
-          <div className="h-14 px-4 sm:px-6 flex items-center justify-between border-b border-white/5 bg-(--app-bg-1)/50 backdrop-blur-sm">
-            <h2 className="font-bold text-(--app-text)">{settingsCategories[activeCategory].label}</h2>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-(--app-bg-3)/50 rounded-md transition-all duration-200 group"
-            >
-              <X className="w-5 h-5 text-(--app-text)/60 group-hover:text-(--app-text)" />
-            </button>
-          </div>
+          <header className="h-14 px-4 flex items-center justify-between border-b border-white/10">
+            <h2 className="font-bold text-(--app-text)">{categories[category].label}</h2>
+            <IconButton label="Cerrar configuración" onClick={onClose}>
+              <X className="w-5 h-5" aria-hidden />
+            </IconButton>
+          </header>
 
-          {/* Content Area */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-thin scrollbar-thumb-(--app-bg-3) scrollbar-track-transparent">
-            {renderContent()}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-thin">
+            {error && (
+              <div role="alert" className="mb-4 px-3 py-2 rounded-lg bg-[#ED4245]/15 border border-[#ED4245]/40 text-sm text-[#ff8a8d]">
+                {error}
+              </div>
+            )}
+
+            {category === 0 && (
+              <div className="max-w-2xl space-y-5">
+                <section className="bg-(--app-bg-2) rounded-xl border border-white/10 overflow-hidden">
+                  <div className="relative h-28">
+                    {state.profile.banner ? (
+                      <img src={state.profile.banner} alt="Tu banner" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-r from-[#5865F2] via-[#3BA55D] to-[#F0B232] opacity-60" aria-hidden />
+                    )}
+                    <div className="absolute bottom-2 right-2 flex gap-2">
+                      <label className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5" aria-hidden />
+                        Cambiar banner
+                        <input
+                          type="file"
+                          accept={ACCEPTED_TYPES.join(',')}
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) readImage(file, (url) => actions.updateProfile({ banner: url }));
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {state.profile.banner && (
+                        <button
+                          type="button"
+                          onClick={() => actions.updateProfile({ banner: null })}
+                          className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-4">
+                    <div className="flex items-end gap-4 -mt-14 mb-4">
+                      <div className="relative">
+                        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-(--app-bg-2) bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center text-2xl font-bold text-white">
+                          {state.profile.avatar ? (
+                            <img src={state.profile.avatar} alt="Tu avatar" className="w-full h-full object-cover" />
+                          ) : (
+                            <span aria-hidden>{state.profile.name.slice(0, 2).toUpperCase()}</span>
+                          )}
+                        </div>
+                        <label className="absolute inset-0 rounded-full bg-black/60 opacity-0 hover:opacity-100 focus-within:opacity-100 flex items-center justify-center cursor-pointer transition-opacity">
+                          <span className="text-[10px] text-white font-semibold">Cambiar</span>
+                          <input
+                            type="file"
+                            accept={ACCEPTED_TYPES.join(',')}
+                            className="sr-only"
+                            aria-label="Cambiar avatar"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) readImage(file, (url) => actions.updateProfile({ avatar: url }));
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {state.profile.avatar && (
+                        <button
+                          type="button"
+                          onClick={() => actions.updateProfile({ avatar: null })}
+                          className="mb-2 text-xs px-2 py-1 rounded bg-(--app-bg-3) text-(--app-text)/80 hover:bg-(--app-bg-4) flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" aria-hidden /> Quitar avatar
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="settings-name" className="block text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide mb-1.5">
+                          Nombre visible
+                        </label>
+                        <input
+                          id="settings-name"
+                          value={nameDraft}
+                          onChange={(e) => setNameDraft(e.target.value)}
+                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#5865F2]/60"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-handle" className="block text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide mb-1.5">
+                          Usuario
+                        </label>
+                        <input
+                          id="settings-handle"
+                          value={handleDraft}
+                          onChange={(e) => setHandleDraft(e.target.value)}
+                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#5865F2]/60"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-(--app-text)/60 mt-2">
+                      Máximo 3 MB por imagen (PNG, JPG, WEBP o GIF).
+                    </p>
+                  </div>
+                </section>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4)"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveProfile}
+                    className="px-4 py-2 rounded-lg bg-[#3BA55D] text-white text-sm font-semibold hover:bg-[#2D8049] flex items-center gap-1.5"
+                  >
+                    {savedFlash ? <Check className="w-4 h-4" aria-hidden /> : null}
+                    {savedFlash ? 'Guardado' : 'Guardar cambios'}
+                  </button>
+                </div>
+                <p role="status" className="sr-only">
+                  {savedFlash ? 'Perfil guardado correctamente' : ''}
+                </p>
+              </div>
+            )}
+
+            {category === 1 && (
+              <div className="max-w-2xl space-y-5">
+                <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Tema</h3>
+                  <p className="text-sm text-(--app-text)/70 mb-4">
+                    Se aplica al instante y se recuerda en este navegador.
+                  </p>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    {themeOptions.map((option) => {
+                      const selected = state.theme === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => actions.setTheme(option.id)}
+                          aria-pressed={selected}
+                          className={`relative text-left rounded-xl border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                            selected
+                              ? 'border-[#5865F2] bg-(--app-bg-3)'
+                              : 'border-white/10 hover:border-[#5865F2]/50'
+                          }`}
+                        >
+                          <div className="flex gap-1.5 mb-2">
+                            {option.swatches.map((c) => (
+                              <span key={c} className="w-5 h-5 rounded-full border border-white/20" style={{ backgroundColor: c }} />
+                            ))}
+                          </div>
+                          <span className="block text-sm font-semibold text-(--app-text)">{option.name}</span>
+                          <span className="block text-xs text-(--app-text)/60">{option.description}</span>
+                          {selected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#5865F2] flex items-center justify-center">
+                              <Check className="w-3 h-3 text-white" aria-hidden />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Datos locales</h3>
+                  <p className="text-sm text-(--app-text)/70 mb-3">
+                    Todo (perfil, canales, mensajes) se guarda sólo en este navegador. Puedes
+                    restablecer la demo a su estado original.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('¿Restablecer todos los datos de la demo?')) {
+                        actions.resetAll();
+                        onClose();
+                      }
+                    }}
+                    className="px-3 py-2 rounded-lg bg-[#ED4245]/15 border border-[#ED4245]/40 text-[#ff8a8d] text-sm hover:bg-[#ED4245]/25 flex items-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" aria-hidden /> Restablecer demo
+                  </button>
+                </section>
+              </div>
+            )}
+
+            {category === 2 && (
+              <Section
+                title="Notificaciones"
+                text="Las notificaciones del sistema requieren la Push API y un backend. En esta demo los contadores de no leídos funcionan dentro de la app."
+              />
+            )}
+            {category === 3 && (
+              <Section
+                title="Privacidad"
+                text="Los datos nunca salen de tu navegador: no hay servidor ni analítica. Puedes borrarlos desde Apariencia → Datos locales."
+              />
+            )}
+
+            {category === 4 && (
+              <section className="max-w-2xl bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                <h3 className="font-semibold text-(--app-text) mb-3">Atajos de teclado</h3>
+                <ul className="space-y-2">
+                  {shortcuts.map((s) => (
+                    <li key={s.action} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-(--app-text)/80">{s.action}</span>
+                      <span className="flex gap-1">
+                        {s.keys.map((k) => (
+                          <kbd
+                            key={k}
+                            className="px-2 py-0.5 rounded bg-(--app-bg-1) border border-white/15 text-xs font-sans text-(--app-text)/80"
+                          >
+                            {k}
+                          </kbd>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {category === 5 && (
+              <Section
+                title="Texto y chat"
+                text="Los mensajes admiten formato en varias líneas, edición y borrado. En esta demo se guardan en tu navegador."
+              />
+            )}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function Section({ title, text }: { title: string; text: string }) {
+  return (
+    <section className="max-w-2xl bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+      <h3 className="font-semibold text-(--app-text) mb-2">{title}</h3>
+      <p className="text-sm text-(--app-text)/75 leading-relaxed">{text}</p>
+    </section>
   );
 }

@@ -1,0 +1,476 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  Bookmark,
+  Check,
+  Copy,
+  Link2,
+  MessageSquare,
+  Pencil,
+  Pin,
+  Plus,
+  Smile,
+  Trash2,
+  AlertCircle,
+  MoreHorizontal,
+} from 'lucide-react';
+import type { Message, User } from '../../types';
+import { OWN_USER_ID } from '../../store/seed';
+import { Avatar } from '../Avatar';
+import { ContextMenu, useContextMenu, type ContextMenuItem } from '../ContextMenu';
+import { formatDayLabel, formatFullDate, formatTime, isSameDay, shouldGroup } from '../../lib/format';
+
+const PAGE_SIZE = 30;
+const QUICK_EMOJI = ['👍', '🔥', '😂', '🎉', '👀', '💡'];
+
+interface MessageListProps {
+  messages: Message[];
+  users: Record<string, User>;
+  conversationId: string;
+  /** Nombre del canal o del usuario, para el estado vacío. */
+  title: string;
+  isChannel: boolean;
+  onSend: (content: string) => void;
+  onEdit: (id: string, content: string) => void;
+  onDelete: (id: string) => void;
+  onReact: (messageId: string, emoji: string) => void;
+  onRetry: (id: string) => void;
+  /** Marca la conversación como leída al pie. */
+  onRead: () => void;
+}
+
+export function MessageList({
+  messages,
+  users,
+  conversationId,
+  title,
+  isChannel,
+  onSend,
+  onEdit,
+  onDelete,
+  onReact,
+  onRetry,
+  onRead,
+}: MessageListProps) {
+  const [draft, setDraft] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [showEmoji, setShowEmoji] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const menu = useContextMenu<Message>();
+
+  const visible = useMemo(() => messages.slice(-visibleCount), [messages, visibleCount]);
+  const hasMore = messages.length > visibleCount;
+  const me = users[OWN_USER_ID];
+
+  // Autoscroll solo si el usuario ya estaba abajo (no interrumpe la lectura).
+  const lastCount = useRef(messages.length);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const grew = messages.length > lastCount.current;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (grew && nearBottom) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+    lastCount.current = messages.length;
+  }, [messages.length]);
+
+  // Al cambiar de conversación, ir al final.
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+    setDraft('');
+    setEditingId(null);
+    requestAnimationFrame(() => {
+      bottomRef.current?.scrollIntoView({ block: 'end' });
+    });
+  }, [conversationId]);
+
+  // Marca como leído cuando el último mensaje es visible.
+  useEffect(() => {
+    onRead();
+  }, [conversationId, messages.length, onRead]);
+
+  const submit = useCallback(() => {
+    const text = draft.trim();
+    if (!text) return;
+    onSend(text);
+    setDraft('');
+    inputRef.current?.focus();
+  }, [draft, onSend]);
+
+  const onInputKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  };
+
+  const saveEdit = (id: string) => {
+    const text = editDraft.trim();
+    if (text) onEdit(id, text);
+    setEditingId(null);
+  };
+
+  const buildMenu = (msg: Message): ContextMenuItem[] => {
+    const isOwn = msg.authorId === OWN_USER_ID;
+    return [
+      { id: 'react', label: 'Añadir reacción rápida', icon: Smile, onClick: () => onReact(msg.id, '👍') },
+      { id: 'reply', label: 'Responder', icon: MessageSquare, disabled: true },
+      { id: 'pin', label: 'Fijar mensaje', icon: Pin, disabled: true },
+      {
+        id: 'copy',
+        label: 'Copiar texto',
+        icon: Copy,
+        onClick: () => {
+          void navigator.clipboard?.writeText(msg.content).catch(() => {});
+        },
+      },
+      {
+        id: 'link',
+        label: 'Copiar enlace del mensaje',
+        icon: Link2,
+        onClick: () => {
+          const url = `${window.location.origin}${window.location.pathname}${window.location.hash}`;
+          void navigator.clipboard?.writeText(`${url} (${msg.id})`).catch(() => {});
+        },
+      },
+      { id: 'sep1', label: '', separator: true },
+      {
+        id: 'edit',
+        label: 'Editar mensaje',
+        icon: Pencil,
+        disabled: !isOwn,
+        onClick: () => {
+          setEditingId(msg.id);
+          setEditDraft(msg.content);
+        },
+      },
+      { id: 'unread', label: 'Marcar como no leído', icon: Bookmark, disabled: true },
+      { id: 'sep2', label: '', separator: true },
+      {
+        id: 'delete',
+        label: 'Eliminar mensaje',
+        icon: Trash2,
+        danger: true,
+        disabled: !isOwn,
+        onClick: () => onDelete(msg.id),
+      },
+    ];
+  };
+
+  return (
+    <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
+      {/* Mensajes */}
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 scrollbar-thin"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label={`Mensajes de ${title}`}
+      >
+        {hasMore && (
+          <div className="flex justify-center mb-4">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              className="px-3 py-1.5 text-xs font-medium rounded-full bg-(--app-bg-2) border border-white/10 text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3) transition-colors"
+            >
+              Cargar mensajes anteriores
+            </button>
+          </div>
+        )}
+
+        {visible.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="w-14 h-14 rounded-full bg-(--app-bg-3) flex items-center justify-center mb-4 text-2xl" aria-hidden>
+              {isChannel ? '#' : '💬'}
+            </div>
+            <h3 className="font-bold text-lg text-(--app-text) mb-1">
+              {isChannel ? `¡Bienvenido a #${title}!` : `Esta es tu conversación con ${title}`}
+            </h3>
+            <p className="text-sm text-(--app-text)/70 max-w-sm">
+              {isChannel
+                ? `Este es el inicio del canal #${title}. Sé el primero en escribir algo.`
+                : 'Todavía no hay mensajes. Escribe el primero para romper el hielo.'}
+            </p>
+          </div>
+        )}
+
+        {visible.map((msg, index) => {
+          const author = users[msg.authorId];
+          const prev = visible[index - 1];
+          const isOwn = msg.authorId === OWN_USER_ID;
+          const newDay = !prev || !isSameDay(prev.createdAt, msg.createdAt);
+          const grouped = !newDay && prev && prev.authorId === msg.authorId && shouldGroup(prev.createdAt, msg.createdAt);
+          const editing = editingId === msg.id;
+
+          return (
+            <div key={msg.id}>
+              {newDay && (
+                <div className="flex items-center gap-3 my-4" role="separator">
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-[11px] font-semibold text-(--app-text)/70 uppercase tracking-wider">
+                    {formatDayLabel(msg.createdAt)}
+                  </span>
+                  <div className="flex-1 h-px bg-white/10" />
+                </div>
+              )}
+
+              <div
+                className={`group relative flex gap-3 px-2 rounded-lg transition-colors duration-150 hover:bg-(--app-bg-2)/50 ${
+                  grouped ? 'py-0.5' : 'pt-2 pb-1'
+                }`}
+                onContextMenu={(e) => menu.open(e, msg)}
+              >
+                {grouped ? (
+                  <div className="w-10 flex-shrink-0 pt-1 text-right">
+                    <span className="text-[10px] text-(--app-text)/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {formatTime(msg.createdAt)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex-shrink-0 pt-0.5">
+                    <Avatar initials={author?.initials ?? '??'} name={author?.name ?? 'Desconocido'} size={40} />
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  {!grouped && (
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span
+                        className="font-semibold text-sm"
+                        style={{ color: isOwn ? 'var(--app-text)' : author?.accent }}
+                      >
+                        {author?.name ?? 'Desconocido'}
+                      </span>
+                      <time
+                        className="text-[11px] text-(--app-text)/60"
+                        dateTime={new Date(msg.createdAt).toISOString()}
+                        title={formatFullDate(msg.createdAt)}
+                      >
+                        {formatTime(msg.createdAt)}
+                      </time>
+                      {msg.editedAt && (
+                        <span className="text-[10px] text-(--app-text)/50 italic">(editado)</span>
+                      )}
+                      {msg.pending && (
+                        <span className="text-[10px] text-(--app-text)/50" aria-label="Enviando">
+                          enviando…
+                        </span>
+                      )}
+                      {msg.failed && (
+                        <button
+                          type="button"
+                          onClick={() => onRetry(msg.id)}
+                          className="inline-flex items-center gap-1 text-[10px] text-[#ED4245] hover:underline"
+                        >
+                          <AlertCircle className="w-3 h-3" aria-hidden /> No enviado · Reintentar
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {editing ? (
+                    <div className="mt-1">
+                      <textarea
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            saveEdit(msg.id);
+                          }
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        aria-label="Editar mensaje"
+                        rows={2}
+                        className="w-full bg-(--app-bg-2) text-(--app-text) text-sm rounded-md border border-[#5865F2]/50 px-2 py-1.5 focus:outline-none resize-none"
+                      />
+                      <div className="flex gap-2 mt-1">
+                        <button
+                          type="button"
+                          onClick={() => saveEdit(msg.id)}
+                          className="text-xs px-2 py-1 rounded bg-[#3BA55D] text-white hover:bg-[#2D8049]"
+                        >
+                          Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="text-xs px-2 py-1 rounded bg-(--app-bg-3) text-(--app-text) hover:bg-(--app-bg-4)"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-(--app-text) leading-relaxed whitespace-pre-wrap break-words">
+                      {msg.content}
+                    </p>
+                  )}
+
+                  {msg.reactions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {msg.reactions.map((reaction) => {
+                        const mine = reaction.userIds.includes(OWN_USER_ID);
+                        return (
+                          <button
+                            key={reaction.emoji}
+                            type="button"
+                            onClick={() => onReact(msg.id, reaction.emoji)}
+                            aria-pressed={mine}
+                            aria-label={`${reaction.emoji} ${reaction.userIds.length} reacciones${mine ? ', has reaccionado' : ''}`}
+                            className={`px-2 py-0.5 rounded-md flex items-center gap-1 border transition-colors text-sm ${
+                              mine
+                                ? 'bg-[#5865F2]/25 border-[#5865F2]/60'
+                                : 'bg-(--app-bg-3)/60 border-white/10 hover:border-[#5865F2]/40'
+                            }`}
+                          >
+                            <span aria-hidden>{reaction.emoji}</span>
+                            <span className="text-xs text-(--app-text)/80">{reaction.userIds.length}</span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setShowEmoji((v) => !v)}
+                        aria-label="Añadir reacción"
+                        className="px-2 py-0.5 rounded-md bg-(--app-bg-3)/40 border border-white/10 hover:bg-(--app-bg-3)"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-(--app-text)/60" aria-hidden />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Acciones rápidas: visibles en hover Y siempre en táctil */}
+                <div className="absolute right-2 -top-3 flex items-center gap-0.5 bg-(--app-bg-3) border border-white/10 rounded-lg shadow-xl px-1 py-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => onReact(msg.id, '👍')}
+                    aria-label={`Reaccionar 👍 al mensaje de ${author?.name ?? 'usuario'}`}
+                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#5865F2]"
+                  >
+                    <Smile className="w-4 h-4 text-(--app-text)/70" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => menu.openFromElement(e.currentTarget, msg)}
+                    aria-label="Más acciones del mensaje"
+                    aria-haspopup="menu"
+                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#5865F2]"
+                  >
+                    <MoreHorizontal className="w-4 h-4 text-(--app-text)/70" aria-hidden />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Emoji rápido */}
+      {showEmoji && (
+        <div className="px-3 sm:px-5 pb-1">
+          <div className="flex items-center gap-1 bg-(--app-bg-2) border border-white/10 rounded-lg px-2 py-1.5 w-fit">
+            {QUICK_EMOJI.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`Insertar ${emoji}`}
+                onClick={() => {
+                  setDraft((d) => d + emoji);
+                  setShowEmoji(false);
+                  inputRef.current?.focus();
+                }}
+                className="text-lg px-1 rounded hover:bg-(--app-bg-3)"
+              >
+                <span aria-hidden>{emoji}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Composer */}
+      <div className="px-2 sm:px-4 pb-3 sm:pb-4 pt-1">
+        <div className="bg-(--app-bg-2) rounded-xl border border-white/10 px-2 sm:px-3 py-2 focus-within:border-[#5865F2]/50 transition-colors">
+          <div className="flex items-end gap-1 sm:gap-2">
+            <button
+              type="button"
+              aria-label="Adjuntar archivo (próximamente)"
+              disabled
+              title="Adjuntar archivo (próximamente)"
+              className="p-2 rounded-md text-(--app-text)/40 disabled:pointer-events-none"
+            >
+              <Plus className="w-5 h-5" aria-hidden />
+            </button>
+            <label htmlFor="composer-input" className="sr-only">
+              Mensaje para {title}
+            </label>
+            <textarea
+              id="composer-input"
+              ref={inputRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onInputKeyDown}
+              rows={1}
+              placeholder={`Enviar mensaje a ${isChannel ? `#${title}` : title}`}
+              className="flex-1 min-w-0 bg-transparent text-(--app-text) placeholder:text-(--app-text)/50 focus:outline-none resize-none max-h-32 py-2 text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowEmoji((v) => !v)}
+              aria-label="Insertar emoji"
+              aria-expanded={showEmoji}
+              className="p-2 rounded-md text-(--app-text)/60 hover:text-(--app-text) hover:bg-(--app-bg-3)/60"
+            >
+              <Smile className="w-5 h-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={!draft.trim()}
+              aria-label="Enviar mensaje"
+              className="p-2 rounded-md bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:opacity-30 disabled:pointer-events-none transition-colors"
+            >
+              <Check className="w-5 h-5" aria-hidden />
+            </button>
+          </div>
+        </div>
+        <p className="text-[11px] text-(--app-text)/50 mt-1.5 px-1">
+          <kbd className="font-sans">Enter</kbd> para enviar ·{' '}
+          <kbd className="font-sans">Shift</kbd>+<kbd className="font-sans">Enter</kbd> para salto de línea
+        </p>
+      </div>
+
+      {menu.state.open && menu.state.target && (
+        <ContextMenu
+          x={menu.state.x}
+          y={menu.state.y}
+          items={buildMenu(menu.state.target)}
+          onClose={menu.close}
+          label={`Acciones del mensaje de ${users[menu.state.target.authorId]?.name ?? 'usuario'}`}
+          header={
+            <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-(--app-text) leading-tight truncate">
+                  {users[menu.state.target.authorId]?.name}
+                </p>
+                <p className="text-xs text-(--app-text)/50">{formatTime(menu.state.target.createdAt)}</p>
+              </div>
+            </div>
+          }
+        />
+      )}
+      <span className="sr-only">{me?.name}</span>
+    </div>
+  );
+}
