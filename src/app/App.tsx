@@ -32,6 +32,7 @@ import { AuthPage } from './components/auth/AuthPage';
 import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
 import { safeGetItem, setBackendSession } from './store/store';
+import { player } from './lib/audio';
 import { pullAll } from './lib/sync';
 
 const SIDEBAR_MIN = 220;
@@ -51,7 +52,22 @@ export default function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
-  const [musicVisible, setMusicVisible] = useState(true);
+  /**
+   * Reproductor: oculto hasta que haya música.
+   *
+   * Antes se montaba siempre (`useState(true)`) y ocupaba una franja fija
+   * abajo en todas las pantallas, incluida la de acceso. Ahora aparece cuando
+   * alguien le da a reproducir y se puede cerrar.
+   */
+  const [musicVisible, setMusicVisible] = useState(false);
+  /**
+   * En móvil el panel lateral arranca CERRADO.
+   *
+   * Antes se dibujaba siempre a `100vw - 72px` y tapaba el contenido: en la
+   * práctica, la app se abría con una lista de conversaciones encima y sin
+   * forma de llegar a lo que había detrás.
+   */
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [booting, setBooting] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(safeGetItem(SIDEBAR_KEY));
@@ -223,7 +239,10 @@ export default function App() {
   useHotkeys(hotkeys);
 
   /* ---------------------------- navegación ------------------------------ */
-  const goHome = () => navigate({ name: 'home' });
+  const goHome = () => {
+    navigate({ name: 'home' });
+    setMobileSidebarOpen(false);
+  };
   const goServer = (serverId: string) => {
     const server = state.servers.find((s) => s.id === serverId);
     const first = server?.channels.find((c) => c.type === 'text') ?? server?.channels[0];
@@ -231,18 +250,29 @@ export default function App() {
     // el canal aparece en cuanto la base confirma.
     if (first) navigate({ name: 'channel', serverId, channelId: first.id });
     else navigate({ name: 'home' });
+    setMobileSidebarOpen(false);
   };
   const goChannel = (channelId: string) => {
     if (!resolvedChannel) return;
     navigate({ name: 'channel', serverId: resolvedChannel.server.id, channelId });
+    setMobileSidebarOpen(false);
   };
-  const goDm = (conversationId: string) => navigate({ name: 'dm', conversationId });
+  /** Abre el reproductor y le da al play: pulsar el icono de música es pedir música. */
+  const openMusic = () => {
+    setMusicVisible(true);
+    void player.play();
+  };
+
+  const goDm = (conversationId: string) => {
+    navigate({ name: 'dm', conversationId });
+    setMobileSidebarOpen(false);
+  };
 
   const isSection = route.name === 'section';
   const inHome = route.name === 'home' || route.name === 'dm' || route.name === 'notFound' || isSection;
-  const sidebarOpenOnMobile = isMobile;
-  const showHomeSidebar = inHome && !isSection && !(isMobile && resolvedDm);
-  const showChannelSidebar = !inHome && !(isMobile && resolvedChannel);
+  // En móvil: o se ve la lista o se ve el contenido, nunca los dos apilados.
+  const showHomeSidebar = inHome && !isSection && (!isMobile || mobileSidebarOpen);
+  const showChannelSidebar = !inHome && (!isMobile || mobileSidebarOpen);
 
   const mainContent = () => {
     if (route.name === 'dm' && resolvedDm) {
@@ -253,7 +283,7 @@ export default function App() {
           users={state.users}
           messages={state.messages[resolvedDm.dm.id] ?? []}
           musicVisible={musicVisible}
-          onToggleMusic={() => setMusicVisible((v) => !v)}
+          onToggleMusic={openMusic}
           onBack={goHome}
         />
       );
@@ -298,7 +328,7 @@ export default function App() {
           users={state.users}
           messages={state.messages[resolvedChannel.channel.id] ?? []}
           musicVisible={musicVisible}
-          onToggleMusic={() => setMusicVisible((v) => !v)}
+          onToggleMusic={openMusic}
           onBack={goHome}
           onToggleMembers={() => setMembersOpen((v) => !v)}
           membersOpen={membersOpen}
@@ -353,7 +383,7 @@ export default function App() {
         unread={unreadMap}
         profileName={state.profile.name}
         musicVisible={musicVisible}
-        onToggleMusic={() => setMusicVisible((v) => !v)}
+        onToggleMusic={openMusic}
         onOpenDm={goDm}
         onOpenChannel={(serverId, channelId) => navigate({ name: 'channel', serverId, channelId })}
       />
@@ -403,7 +433,7 @@ export default function App() {
 
       <div className="flex-1 flex overflow-hidden relative">
         {/* Barra de servidores */}
-        {(sidebarOpenOnMobile ? !resolvedDm && !resolvedChannel : true) && (
+        {(!isMobile || !mobileSidebarOpen) && (
           <ServerSidebar
             servers={state.servers}
             activeServerId={activeServer?.id ?? ''}
@@ -505,7 +535,11 @@ export default function App() {
           aria-label="Navegación rápida"
           className="h-12 flex items-center justify-between px-2 bg-(--app-bg-2) border-t border-white/10 md:hidden"
         >
-          <IconButton label="Abrir servidores" onClick={goHome}>
+          <IconButton
+            label={mobileSidebarOpen ? 'Cerrar lista' : 'Abrir lista'}
+            active={mobileSidebarOpen}
+            onClick={() => setMobileSidebarOpen((v) => !v)}
+          >
             <Menu className="w-5 h-5" aria-hidden />
           </IconButton>
           <span className="text-xs text-(--app-text)/60 truncate">
@@ -532,7 +566,7 @@ export default function App() {
         </nav>
       )}
 
-      {musicVisible && <MusicPlayer />}
+      {musicVisible && <MusicPlayer onClose={() => setMusicVisible(false)} />}
 
       <SettingsOverlay
         isOpen={settingsOpen}

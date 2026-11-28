@@ -10,12 +10,20 @@ import {
   VolumeX,
   Music,
   AlertCircle,
+  ChevronDown,
+  X,
 } from 'lucide-react';
 import { formatTime, getPlayer, player, subscribePlayer, TRACKS } from '../lib/audio';
 
-export function MusicPlayer() {
+interface MusicPlayerProps {
+  /** Cierra el reproductor. Sin esto no había forma de quitarlo de en medio. */
+  onClose?: () => void;
+}
+
+export function MusicPlayer({ onClose }: MusicPlayerProps) {
   const snap = useSyncExternalStore(subscribePlayer, getPlayer, getPlayer);
   const [listOpen, setListOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const track = TRACKS[snap.trackIndex];
 
   useEffect(() => {
@@ -29,6 +37,27 @@ export function MusicPlayer() {
       aria-label="Reproductor de música"
       className="relative bg-(--app-bg-2) border-t border-white/10 px-2 md:px-4 py-2 md:py-0 md:h-20 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 shadow-2xl"
     >
+      <div className="absolute right-1 -top-8 flex items-center gap-1 md:-top-9">
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Expandir reproductor' : 'Plegar reproductor'}
+          className="w-8 h-8 rounded-full bg-(--app-bg-2) border border-white/10 text-(--app-text)/70 hover:text-(--app-text) flex items-center justify-center"
+        >
+          <ChevronDown className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar reproductor"
+            className="w-8 h-8 rounded-full bg-(--app-bg-2) border border-white/10 text-(--app-text)/70 hover:text-(--app-text) flex items-center justify-center"
+          >
+            <X className="w-4 h-4" aria-hidden />
+          </button>
+        )}
+      </div>
       {/* Info de la pista */}
       <div className="flex items-center gap-2 md:gap-3 md:w-64 flex-shrink-0 min-w-0">
         <div
@@ -52,6 +81,8 @@ export function MusicPlayer() {
         </button>
       </div>
 
+      {collapsed ? null : (
+      <>
       {/* Controles */}
       <div className="flex-1 flex flex-col items-center gap-1 max-w-2xl w-full">
         <div className="flex items-center gap-1 md:gap-3">
@@ -210,6 +241,8 @@ export function MusicPlayer() {
             ))}
           </ul>
         </div>
+      )}
+      </>
       )}
     </section>
   );
