@@ -66,29 +66,30 @@ export function setBackendSession(on: boolean): void {
 }
 
 /**
- * Copia el perfil de la cuenta a `state.profile`.
+ * Copia el perfil remoto a `state.profile`.
  *
- * Solo se aplica si el perfil local está vacío o genérico: si alguien cambió
- * su nombre dentro de la app, no se le pisa en cada arranque.
+ * Antes esto solo se aplicaba si el nombre local estaba vacío o era el
+ * sembrado `JohnDoe`, y cuando eso pasaba descartaba el resto: con un nombre
+ * ya puesto **no se cargaban ni la foto ni el banner**, así que el perfil
+ * guardado en el servidor no llegaba a verse nunca. Ahora el remoto manda
+ * cuando viene de la base, salvo que traiga el campo vacío.
  */
 export function setProfileFromAccount(account: {
   displayName: string;
   handle: string;
   avatar: string | null;
+  banner?: string | null;
 }): void {
-  setState((s) => {
-    const untouched = !s.profile.name || s.profile.name === 'JohnDoe';
-    if (!untouched) return s;
-    return {
-      ...s,
-      profile: {
-        name: account.displayName,
-        handle: account.handle,
-        avatar: account.avatar,
-        banner: s.profile.banner,
-      },
-    };
-  });
+  setState((s) => ({
+    ...s,
+    profile: {
+      name: account.displayName || s.profile.name,
+      handle: account.handle || s.profile.handle,
+      // `null` es una respuesta válida: significa "sin foto". Se aplica.
+      avatar: account.avatar,
+      banner: account.banner ?? s.profile.banner,
+    },
+  }));
 }
 
 export function hasBackendSession(): boolean {

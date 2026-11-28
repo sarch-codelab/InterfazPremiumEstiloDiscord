@@ -862,3 +862,55 @@ $$;
 
 grant execute on function public.nx_invite_preview(text) to authenticated;
 grant execute on function public.nx_redeem_invite(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 13. BANNER DE PERFIL Y FOTOS
+--
+-- `avatar_url` y `banner_url` guardan la ruta dentro del bucket `avatars`, no
+-- una URL completa: el bucket es privado y la URL se firma al mostrarla. Una
+-- URL guardada caduca y deja la foto rota.
+-- ---------------------------------------------------------------------------
+alter table public.nx_profiles
+  add column if not exists banner_url text;
+
+comment on column public.nx_profiles.avatar_url is
+  'Ruta en el bucket avatars (o URL externa de Discord/OAuth). La UI firma las rutas.';
+comment on column public.nx_profiles.banner_url is
+  'Ruta en el bucket avatars. Solo la puede cambiar su dueño.';
+
+-- Bucket privado para fotos de perfil. Ruta `<uid>/avatar.webp`: la política
+-- mira esa primera carpeta, así que nadie puede escribir en la de otro.
+-- 5 MB de tope: el navegador recomprime antes de subir, esto es el cinturón.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('avatars', 'avatars', false, 5242880)
+on conflict (id) do update set public = false, file_size_limit = 5242880;
+
+drop policy if exists ryvak_avatar_read on storage.objects;
+drop policy if exists ryvak_avatar_insert on storage.objects;
+drop policy if exists ryvak_avatar_update on storage.objects;
+drop policy if exists ryvak_avatar_delete on storage.objects;
+
+create policy ryvak_avatar_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'avatars');
+
+create policy ryvak_avatar_insert on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy ryvak_avatar_update on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy ryvak_avatar_delete on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );

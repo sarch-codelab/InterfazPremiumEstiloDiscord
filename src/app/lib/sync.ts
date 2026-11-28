@@ -10,6 +10,7 @@ import {
   type RemoteUser,
 } from './backend';
 import { isBackendConfigured } from './supabaseClient';
+import { fetchProfile, resolveImageUrl } from './profile';
 import { getState, hasBackendSession, mergeRemote, setProfileFromAccount } from '../store/store';
 import type { Server } from '../types';
 
@@ -86,14 +87,23 @@ export async function pullAll(): Promise<boolean> {
     const session = await currentSession();
     cachedAccount = session;
 
-    // El perfil sale de la cuenta real (Discord o correo), no de un nombre
-    // escrito a mano. `JohnDoe` venía del estado sembrado y se quedaba ahí
-    // aunque entraras con tu propio Discord.
+    // El perfil sale de `nx_profiles`, que es donde el usuario guarda su foto,
+    // su banner y su nombre. Antes se ponía `avatar: session.avatarUrl`, que
+    // pisa lo que hubiera guardado: subías una foto, recargabas y volvía la
+    // de la cuenta. Los datos de la sesión quedan solo como relleno inicial.
     if (session) {
+      const remote = await fetchProfile(session.id);
+      // Con perfil remoto manda lo guardado; si esa fila no existe todavía, se
+      // usa la foto de la cuenta tal cual viene (ya es una URL completa).
+      const [avatar, banner] = remote.ok
+        ? await Promise.all([resolveImageUrl(remote.data.avatarUrl), resolveImageUrl(remote.data.bannerUrl)])
+        : [session.avatarUrl, null];
+
       setProfileFromAccount({
-        displayName: session.displayName,
-        handle: session.handle,
-        avatar: session.avatarUrl,
+        displayName: remote.ok && remote.data.displayName ? remote.data.displayName : session.displayName,
+        handle: remote.ok && remote.data.handle ? remote.data.handle : session.handle,
+        avatar,
+        banner,
       });
     }
     const spacesResult = await fetchSpaces();

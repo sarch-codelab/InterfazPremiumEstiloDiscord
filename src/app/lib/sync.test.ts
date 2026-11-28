@@ -27,6 +27,14 @@ vi.mock('./supabaseClient', () => ({
   isBackendConfigured: () => true,
 }));
 
+// El perfil remoto se controla desde cada prueba.
+const remoteProfile = vi.fn<(userId: string) => Promise<unknown>>();
+vi.mock('./profile', () => ({
+  fetchProfile: (userId: string) => remoteProfile(userId),
+  resolveImageUrl: async (stored: string | null | undefined) =>
+    stored ? `signed:${stored}` : null,
+}));
+
 describe('envío a Supabase', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -100,5 +108,59 @@ describe('estado de sincronización', () => {
     const sync = await import('./sync');
     const first = sync.getSyncState();
     expect(['off', 'syncing', 'ready', 'error']).toContain(first.state);
+  });
+});
+
+describe('perfil al arrancar con sesión', () => {
+  /**
+   * Regresión del pisotón más caro del proyecto: `pullAll` ponía
+   * `avatar: session.avatarUrl`, así que cada arranque reemplazaba la foto que
+   * el usuario había subido por la de su cuenta de Google. Subías una foto,
+   * recargabas, y no estaba.
+   */
+  it('usa avatar y banner de nx_profiles, no los de la sesión', async () => {
+    const { pullAll } = await import('./sync');
+    const { getState } = await import('../store/store');
+
+    currentSession.mockResolvedValue({
+      id: 'u1',
+      displayName: 'Cuenta',
+      handle: 'cuenta',
+      avatarUrl: 'https://google.example/foto-de-google.png',
+    });
+    remoteProfile.mockResolvedValue({
+      ok: true,
+      data: {
+        displayName: 'Mi nombre',
+        handle: 'mi-usuario',
+        avatarUrl: 'u1/avatar.webp',
+        bannerUrl: 'u1/banner.webp',
+      },
+    });
+
+    await pullAll();
+
+    const profile = getState().profile;
+    expect(profile.avatar).toBe('signed:u1/avatar.webp');
+    expect(profile.avatar).not.toContain('google');
+    expect(profile.banner).toBe('signed:u1/banner.webp');
+    expect(profile.name).toBe('Mi nombre');
+  });
+
+  it('sin perfil remoto cae al avatar de la sesión en vez de quedarse vacío', async () => {
+    const { pullAll } = await import('./sync');
+    const { getState } = await import('../store/store');
+
+    currentSession.mockResolvedValue({
+      id: 'u2',
+      displayName: 'Otra',
+      handle: 'otra',
+      avatarUrl: 'https://google.example/otra.png',
+    });
+    remoteProfile.mockResolvedValue({ ok: false, error: 'Sin perfil' });
+
+    await pullAll();
+
+    expect(getState().profile.avatar).toBe('https://google.example/otra.png');
   });
 });
