@@ -31,7 +31,8 @@ import { AuthDialog } from './components/auth/AuthDialog';
 import { AuthPage } from './components/auth/AuthPage';
 import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
-import { safeGetItem } from './store/store';
+import { safeGetItem, setBackendSession } from './store/store';
+import { pullAll } from './lib/sync';
 
 const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 380;
@@ -78,7 +79,17 @@ export default function App() {
     if (wasSignedOut()) clearLocalSession();
     void currentSession()
       .then((user) => {
-        if (alive) setAccount(user);
+        if (!alive) return;
+        setAccount(user);
+        // Con sesión, lo que se ve tiene que venir de la base de datos. Sin
+        // esto la app arrancaba con el estado sembrado del navegador y la
+        // base se quedaba vacía para siempre.
+        setBackendSession(Boolean(user));
+        if (user) {
+          void pullAll();
+        } else {
+          setBackendSession(false);
+        }
       })
       .finally(() => {
         // Tanto si hay sesión como si no, ya se puede decidir qué mostrar.
@@ -86,7 +97,10 @@ export default function App() {
       });
     let cleanup: (() => void) | undefined;
     void onAuthChange((user) => {
-      if (alive) setAccount(user);
+      if (!alive) return;
+      setAccount(user);
+      setBackendSession(Boolean(user));
+      if (user) void pullAll();
     }).then((fn) => {
       if (alive) cleanup = fn;
       else fn();

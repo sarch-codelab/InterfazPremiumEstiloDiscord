@@ -111,7 +111,18 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const canSubmit = filledIn && !busy;
 
   return (
-    <div className="size-full min-h-screen overflow-y-auto bg-[#0A0A0B] text-(--app-text) font-['Inter',sans-serif] flex flex-col">
+    <div
+      className="size-full min-h-screen overflow-y-auto text-(--app-text) font-['Inter',sans-serif] flex flex-col bg-[#0A0A0B]"
+      style={{
+        // El arte va fijo detrás: si hiciera scroll, el formulario "nadaría"
+        // sobre una imagen que se mueve.
+        backgroundImage:
+          'linear-gradient(180deg, rgba(10,10,11,0.55) 0%, rgba(10,10,11,0.78) 45%, rgba(10,10,11,0.92) 100%), url(/brand/auth-bg.webp)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundAttachment: 'fixed',
+      }}
+    >
       {/* Salida al SITIO, no a la app.
           El error anterior fue quitar toda salida: sin sesión no había forma
           de irse. Lo correcto es que la puerta de salida lleve fuera del

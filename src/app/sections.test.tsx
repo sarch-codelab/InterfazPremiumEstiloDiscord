@@ -71,7 +71,10 @@ describe('navegación a las secciones del producto', () => {
     const syncEntries = within(dialog).getAllByRole('button', { name: 'Cuenta y Sync' });
     fireEvent.click(syncEntries[0]);
     // El texto está partido en varios nodos: se comprueba el contenido del panel.
-    expect(dialog.textContent).toContain('Modo local (sin servidor)');
+    // El texto cambió a propósito: antes decía "los mensajes se envían al
+    // servidor" con solo tener variables de entorno, y la base seguía vacía.
+    // Ahora se muestra el estado real de la sincronización.
+    expect(dialog.textContent).toContain('Modo local (sin servidor configurado)');
     expect(dialog.textContent).toContain('Tu cuenta');
     // Con sesión iniciada (simulada) y sin backend, el panel muestra la cuenta.
     expect(dialog.textContent).toContain('Sesión iniciada como');

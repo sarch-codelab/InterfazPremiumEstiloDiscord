@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ThemeId } from '../types';
 import { actions, useAppState } from '../store/store';
+import { getSyncState, subscribeSync } from '../lib/sync';
 import { isBackendConfigured } from '../lib/supabaseClient';
 import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import { IconButton } from './ui/IconButton';
@@ -508,25 +509,7 @@ export function SettingsOverlay({
                   )}
                 </div>
 
-                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
-                  <h3 className="font-semibold text-(--app-text) mb-2">Estado del backend</h3>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isBackendConfigured() ? 'bg-[#A3F51E]' : 'bg-[#F5B324]'
-                      }`}
-                      aria-hidden
-                    />
-                    <span className="text-sm text-(--app-text)">
-                      {isBackendConfigured() ? 'Conectado a Supabase' : 'Modo local (sin servidor)'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-(--app-text)/60 leading-relaxed">
-                    {isBackendConfigured()
-                      ? 'Los mensajes nuevos se envían al servidor y llegan en tiempo real al resto de miembros.'
-                      : 'Todo funciona sin conexión: mensajes, LFG, torneos y ajustes se guardan en este dispositivo con localStorage.'}
-                  </p>
-                </div>
+                <BackendStatusCard />
 
                 <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
                   <h3 className="font-semibold text-(--app-text) mb-2">Cómo conectar tu Supabase</h3>
@@ -553,5 +536,57 @@ function Section({ title, text }: { title: string; text: string }) {
       <h3 className="font-semibold text-(--app-text) mb-2">{title}</h3>
       <p className="text-sm text-(--app-text)/75 leading-relaxed">{text}</p>
     </section>
+  );
+}
+
+/**
+ * Estado real de la sincronización.
+ *
+ * Antes esto decía "los mensajes se envían al servidor" con solo mirar si
+ * había variables de entorno, que es cierto y a la vez inútil: había backend
+ * configurado y la base seguía vacía porque nadie escribía en ella. Ahora se
+ * muestra lo que de verdad ha pasado en esta sesión.
+ */
+function BackendStatusCard() {
+  const [status, setStatus] = useState(getSyncState());
+  useEffect(() => subscribeSync(() => setStatus(getSyncState())), []);
+
+  const configured = isBackendConfigured();
+  const saving = status.state === 'ready';
+  const dot = !configured
+    ? 'bg-[#F5B324]'
+    : status.state === 'error'
+      ? 'bg-[#F04452]'
+      : saving
+        ? 'bg-[#A3F51E]'
+        : 'bg-[#F5B324]';
+
+  const title = !configured
+    ? 'Modo local (sin servidor configurado)'
+    : status.state === 'error'
+      ? 'Hay backend, pero la última escritura falló'
+      : saving
+        ? 'Guardando en Supabase'
+        : status.state === 'syncing'
+          ? 'Sincronizando con Supabase…'
+          : 'Backend listo, sin sesión activa';
+
+  const detail = !configured
+    ? 'Todo se guarda solo en este dispositivo. Nada sale del navegador.'
+    : status.state === 'error'
+      ? `Tus cambios no se están guardando en la nube: ${status.detail ?? 'error desconocido'}`
+      : saving
+        ? 'Lo que envías se escribe en la base de datos y no se pierde al cerrar el navegador.'
+        : 'Inicia sesión para que tus mensajes se guarden en la base de datos.';
+
+  return (
+    <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+      <h3 className="font-semibold text-(--app-text) mb-2">Estado del backend</h3>
+      <div className="flex items-center gap-2 mb-2">
+        <span className={`w-2 h-2 rounded-full ${dot}`} aria-hidden />
+        <span className="text-sm text-(--app-text)">{title}</span>
+      </div>
+      <p className="text-xs text-(--app-text)/60 leading-relaxed">{detail}</p>
+    </div>
   );
 }

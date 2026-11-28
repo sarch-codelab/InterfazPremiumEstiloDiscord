@@ -339,6 +339,167 @@ function mapMessage(row: MessageRow): RemoteMessage {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Espacios y canales                                                         */
+/* -------------------------------------------------------------------------- */
+
+export interface RemoteSpace {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string | null;
+  accent: string | null;
+  isPublic: boolean;
+  ownerId: string | null;
+}
+
+export interface RemoteChannel {
+  id: string;
+  spaceId: string;
+  name: string;
+  kind: 'text' | 'voice';
+  position: number | null;
+  topic: string | null;
+}
+
+export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('nx_spaces')
+    .select('id, name, slug, icon, accent, is_public, owner_id')
+    .order('created_at', { ascending: true });
+
+  if (error) return fail(messageOf(error));
+  return ok(
+    (data as { id: string; name: string; slug: string; icon: string | null; accent: string | null; is_public: boolean; owner_id: string | null }[]).map(
+      (row) => ({
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        icon: row.icon,
+        accent: row.accent,
+        isPublic: row.is_public,
+        ownerId: row.owner_id,
+      }),
+    ),
+  );
+}
+
+/**
+ * Crea el espacio del usuario y sus canales base.
+ *
+ * Se hace solo cuando la cuenta todavía no tiene ninguno: así el primer
+ * registro deja un espacio real en la base en vez de un estado inventado que
+ * luego no coincide con nada.
+ */
+export async function createSpaceWithChannels(input: {
+  name: string;
+  icon: string;
+  accent: string;
+}): Promise<BackendResult<{ space: RemoteSpace; channels: RemoteChannel[] }>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const session = await currentSession();
+  if (!session) return fail('Sin sesión');
+
+  const slug =
+    input.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'espacio';
+
+  const { data: space, error: spaceError } = await client
+    .from('nx_spaces')
+    .insert({
+      name: input.name,
+      slug: `${slug}-${Math.random().toString(36).slice(2, 6)}`,
+      icon: input.icon,
+      accent: input.accent,
+      is_public: true,
+      owner_id: session.id,
+    })
+    .select('id, name, slug, icon, accent, is_public, owner_id')
+    .single();
+
+  if (spaceError) return fail(messageOf(spaceError));
+  const spaceRow = space as {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    accent: string | null;
+    is_public: boolean;
+    owner_id: string | null;
+  };
+
+  const seedChannels = [
+    { name: 'general', kind: 'text' as const, position: 0, topic: 'Todo empieza aquí' },
+    { name: 'lfg', kind: 'text' as const, position: 1, topic: 'Busca partida' },
+    { name: 'clips', kind: 'text' as const, position: 2, topic: 'Tus mejores jugadas' },
+    { name: 'General', kind: 'voice' as const, position: 3, topic: null },
+    { name: 'Squad', kind: 'voice' as const, position: 4, topic: null },
+  ];
+
+  const { data: channels, error: channelsError } = await client
+    .from('nx_channels')
+    .insert(seedChannels.map((c) => ({ ...c, space_id: spaceRow.id })))
+    .select('id, space_id, name, kind, position, topic');
+
+  if (channelsError) return fail(messageOf(channelsError));
+
+  return ok({
+    space: {
+      id: spaceRow.id,
+      name: spaceRow.name,
+      slug: spaceRow.slug,
+      icon: spaceRow.icon,
+      accent: spaceRow.accent,
+      isPublic: spaceRow.is_public,
+      ownerId: spaceRow.owner_id,
+    },
+    channels: (channels as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null }[]).map(
+      (row) => ({
+        id: row.id,
+        spaceId: row.space_id,
+        name: row.name,
+        kind: row.kind,
+        position: row.position,
+        topic: row.topic,
+      }),
+    ),
+  });
+}
+
+export async function fetchChannels(spaceId: string): Promise<BackendResult<RemoteChannel[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('nx_channels')
+    .select('id, space_id, name, kind, position, topic')
+    .eq('space_id', spaceId)
+    .order('position', { ascending: true });
+
+  if (error) return fail(messageOf(error));
+  return ok(
+    (data as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null }[]).map(
+      (row) => ({
+        id: row.id,
+        spaceId: row.space_id,
+        name: row.name,
+        kind: row.kind,
+        position: row.position,
+        topic: row.topic,
+      }),
+    ),
+  );
+}
+
 /**
  * Inserta un mensaje. Devuelve el id remoto para reconciliar el mensaje
  * optimista que ya está en pantalla.
@@ -349,6 +510,8 @@ export async function sendRemoteMessage(input: {
   authorName: string;
   content: string;
   clientId: string;
+  /** Espacio al que pertenece el canal. `null` en mensajes directos. */
+  spaceId?: string | null;
 }): Promise<BackendResult<RemoteMessage>> {
   const client = await getClient();
   if (!client) return fail('Modo local');
@@ -361,6 +524,7 @@ export async function sendRemoteMessage(input: {
       author_name: input.authorName,
       content: input.content,
       client_id: input.clientId,
+      space_id: input.spaceId ?? null,
     })
     .select('id, conversation_id, author_id, author_name, content, created_at, edited_at')
     .single();

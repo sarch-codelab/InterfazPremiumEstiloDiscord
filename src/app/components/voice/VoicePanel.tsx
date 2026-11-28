@@ -181,15 +181,54 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
     if (!ok) setShareError('No se pudo iniciar la captura. Revisa los permisos del navegador.');
   };
 
-  // Enganchar la pantalla entrante al <video>. Sin esto el track llega pero
-  // no se pinta en ninguna parte.
-  const incoming = engineRef.current?.getRemoteScreen() ?? null;
+  /**
+   * Qué stream va al visor.
+   *
+   * Si comparto yo, el mío. Si comparte otra persona, el suyo. Antes se
+   * miraba solo el remoto, así que al compartir tú el recuadro se quedaba
+   * negro: el track existía y se estaba enviando, pero no había nada que lo
+   * pintara.
+   */
+  const incoming = useMemo(() => {
+    void sharing;
+    void shareOwner;
+    void transport;
+    const engine = engineRef.current;
+    if (!engine) return null;
+    const mine = engine.getScreenStream();
+    if (mine) return { stream: mine, owner: OWN_USER_ID };
+    return engine.getRemoteScreen();
+  }, [sharing, shareOwner, transport]);
+
+  // Sin `incoming` en las dependencias a propósito: cuando el motor cambia
+  // `srcObject` por dentro (renegociación) el objeto no cambia de identidad y
+  // el efecto no volvería a correr. Se ata al elemento del DOM.
+  const hasIncoming = incoming !== null;
   useEffect(() => {
     const el = screenRef.current;
     if (!el) return;
-    el.srcObject = incoming ? incoming.stream : null;
-    if (incoming) void el.play().catch(() => undefined);
-  }, [incoming?.owner, incoming]);
+    const stream = engineRef.current?.getScreenStream() ?? engineRef.current?.getRemoteScreen()?.stream ?? null;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+      if (stream) void el.play().catch(() => undefined);
+    }
+  }, [hasIncoming, shareOwner, sharing]);
+
+  // Si el navegador corta la captura por su cuenta (cerrar la ventana
+  // compartida, cambiar de pestaña en algunos sistemas), la pista termina
+  // sola: hay que reflejarlo y no dejar el panel mintiendo.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !sharing) return;
+    const track = engine.getScreenStream()?.getVideoTracks()[0];
+    if (!track) return;
+    const onEnded = () => {
+      setSharing(false);
+      setShareOwner(null);
+    };
+    track.addEventListener('ended', onEnded);
+    return () => track.removeEventListener('ended', onEnded);
+  }, [sharing]);
 
   const toggleMute = () => {
     const engine = engineRef.current;

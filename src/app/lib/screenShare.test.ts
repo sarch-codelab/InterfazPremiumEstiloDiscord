@@ -57,7 +57,11 @@ class FakePeerConnection {
     return this.senders;
   }
 
-  createOffer() {
+  /** Opciones de la última oferta: aquí se ve si se pidió vídeo o no. */
+  static lastOfferOptions: RTCOfferOptions | null = null;
+
+  createOffer(options?: RTCOfferOptions) {
+    FakePeerConnection.lastOfferOptions = options ?? null;
     return Promise.resolve({ type: 'offer', sdp: 'v=0-mock' });
   }
 
@@ -207,5 +211,35 @@ describe('compartir pantalla', () => {
     // No se confunde con la voz: no se manda a la ruta de audio.
     expect(onRemoteStream).not.toHaveBeenCalled();
     expect(engine.getRemoteScreen()?.owner).toBe('peer-1');
+  });
+});
+
+describe('la oferta tiene que abrir un m-line de vídeo', () => {
+  beforeEach(() => {
+    FakePeerConnection.instances = [];
+    FakePeerConnection.lastOfferOptions = null;
+    vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
+  });
+
+  it('la renegociación pide vídeo cuando hay pantalla', async () => {
+    const engine = new VoiceEngine({});
+    const offers: unknown[] = [];
+    (engine as unknown as { transport: string }).transport = 'sfu';
+    (engine as unknown as { sfu: unknown }).sfu = {
+      sendSdp: (_to: string, sdp: unknown) => offers.push(sdp),
+      sendIce: () => undefined,
+      close: () => undefined,
+    };
+    (engine as unknown as { peerFor: (id: string, t: string) => FakePeerConnection }).peerFor('p1', 'sfu');
+
+    Object.assign(navigator, {
+      mediaDevices: { getDisplayMedia: () => Promise.resolve(fakeDisplayStream().stream) },
+    });
+
+    await engine.startScreenShare();
+
+    // Sin `offerToReceiveVideo` la pista viaja en local y nadie la ve: era
+    // exactamente el sintoma de "comparto pero no se ve nada".
+    expect(FakePeerConnection.lastOfferOptions?.offerToReceiveVideo).toBe(true);
   });
 });
