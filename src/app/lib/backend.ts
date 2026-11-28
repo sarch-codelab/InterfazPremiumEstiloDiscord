@@ -299,16 +299,49 @@ export async function onAuthChange(
   return () => data.subscription.unsubscribe();
 }
 
-interface SupabaseUserShape {
+export interface SupabaseUserShape {
   id: string;
   email?: string | null;
-  user_metadata?: Record<string, unknown>;
+  user_metadata?: Record<string, unknown> & {
+    /** Discord: nombre visible de la cuenta. */
+    full_name?: string;
+    /** Discord: el @usuario. */
+    user_name?: string;
+    /** Discord (OIDC): a veces en lugar de `user_name`. */
+    preferred_username?: string;
+    /** Discord: nombre global («display name»), aparte del @. */
+    custom_claims?: { global_name?: string };
+    display_name?: string;
+    handle?: string;
+    avatar_url?: string;
+  };
 }
 
-function mapUser(user: SupabaseUserShape): RemoteUser {
+/**
+ * Traduce el usuario de Supabase al de la app.
+ *
+ * Exportada para poder probar el mapeo sin montar un login entero: es donde
+ * vivía el fallo del correo como @usuario.
+ */
+export function mapUser(user: SupabaseUserShape): RemoteUser {
   const meta = user.user_metadata ?? {};
-  const displayName = String(meta.display_name ?? meta.full_name ?? user.email ?? 'Jugador');
-  const handle = String(meta.handle ?? meta.user_name ?? toHandle(user.email ?? displayName));
+  /*
+   * Identidad de Discord, no del correo.
+   *
+   * Discord deja en los metadatos `user_name` (el @) y `full_name` (el nombre
+   * visible; a veces también `custom_claims.global_name`). Antes se miraba
+   * `display_name`/`handle`, que Discord **no** rellena, y se caía al correo:
+   * una cuenta de Discord acababa llamándose `david.asphaltro9` con ese correo
+   * como @usuario. `preferred_username` queda al final porque puede venir con
+   * espacios y mayúsculas.
+   */
+  const custom = meta.custom_claims ?? {};
+  const displayName = String(
+    meta.display_name ?? meta.full_name ?? custom.global_name ?? meta.user_name ?? user.email ?? 'Jugador',
+  );
+  const handle = String(
+    meta.handle ?? meta.user_name ?? meta.preferred_username ?? toHandle(user.email ?? displayName),
+  );
   const avatarUrl = (meta.avatar_url as string | undefined) ?? null;
   return { id: user.id, email: user.email ?? null, displayName, handle, avatarUrl };
 }

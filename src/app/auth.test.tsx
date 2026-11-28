@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { parseHash, routeToHash } from './store/router';
-import { __setSessionForTests } from './lib/backend';
+import { __setSessionForTests, mapUser } from './lib/backend';
 
 /**
  * Pantalla de acceso.
@@ -150,5 +150,57 @@ describe('el acceso no se puede saltar', () => {
     // El único enlace es el logo, y sale del sitio, no a la app.
     const enlaces = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(enlaces).toEqual(['/']);
+  });
+});
+
+/**
+ * Identidad de Discord.
+ *
+ * Fallo real: una cuenta de Discord quedó con `@david.asphaltro9` —el prefijo
+ * de su correo— en vez de su usuario de Discord, porque el mapeo buscaba
+ * `handle`/`display_name`, que Discord no rellena, y caía al correo. La persona
+ * lo resumió así: «esta cuenta es de Discord y como que no tiene nada que ver».
+ */
+describe('lo que llega de Discord', () => {
+  it('el @ sale de user_name y el nombre de full_name, no del correo', () => {
+    const account = mapUser({
+      id: 'u-1',
+      email: 'david.asphaltro9@gmail.com',
+      user_metadata: {
+        full_name: 'elsanchezok',
+        user_name: 'elsanchezok',
+        avatar_url: 'https://cdn.discordapp.com/avatars/1/a.png',
+      },
+    });
+
+    expect(account.handle).toBe('elsanchezok');
+    expect(account.displayName).toBe('elsanchezok');
+    expect(account.handle).not.toContain('asphaltro9');
+    expect(account.avatarUrl).toBe('https://cdn.discordapp.com/avatars/1/a.png');
+  });
+
+  it('sin nombre global, se usa el nombre visible de Discord', () => {
+    const account = mapUser({
+      id: 'u-2',
+      email: null,
+      user_metadata: {
+        full_name: 'elsanchezok',
+        user_name: 'elsanchezok',
+        custom_claims: { global_name: 'ᴠᴀᴇʟᴏʀ' },
+      },
+    });
+
+    expect(account.displayName).toBe('elsanchezok');
+    expect(account.handle).toBe('elsanchezok');
+  });
+
+  it('sin correo visible, preferred_username sirve de @', () => {
+    const account = mapUser({
+      id: 'u-3',
+      email: null,
+      user_metadata: { preferred_username: 'elsanchez0k' },
+    });
+
+    expect(account.handle).toBe('elsanchez0k');
   });
 });

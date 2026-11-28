@@ -423,8 +423,27 @@ declare
   age int := 0;
   bracket smallint;
 begin
+  /*
+   * De dónde sale el @usuario, por orden.
+   *
+   * Antes se miraba `handle` y, si no estaba, **el prefijo del correo**. Con
+   * Discord, `raw_user_meta_data` no trae `handle`: trae `user_name` (el
+   * nombre de usuario de Discord) y, si el correo no es visible, ni eso.
+   * Resultado real: una cuenta de Discord terminaba con
+   * `handle = 'david.asphaltro9'` —su correo— en vez de `elsanchezok`.
+   *
+   * `preferred_username` es lo que rellena Discord cuando el correo no está
+   * disponible; se deja al final porque puede ser un nombre visible con
+   * espacios y mayúsculas, que aquí se normaliza.
+   */
   base_handle := lower(regexp_replace(
-    coalesce(new.raw_user_meta_data->>'handle', split_part(new.email, '@', 1), 'jugador'),
+    coalesce(
+      new.raw_user_meta_data->>'handle',
+      new.raw_user_meta_data->>'user_name',
+      new.raw_user_meta_data->>'preferred_username',
+      split_part(new.email, '@', 1),
+      'jugador'
+    ),
     '[^a-z0-9._-]', '', 'g'
   ));
   if base_handle = '' then base_handle := 'jugador'; end if;
@@ -454,7 +473,22 @@ begin
   insert into public.nx_profiles (id, display_name, handle, avatar_url, age_bracket, dm_policy)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'display_name', new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1), 'Jugador'),
+    /*
+     * Nombre visible: el global de Discord manda.
+     *
+     * `full_name` es lo que deja Discord en `user_metadata` y
+     * `custom_claims.global_name` el nombre global de la cuenta (el que se ve
+     * en Discord, distinto del @usuario). El prefijo del correo queda al final
+     * porque es el dato que menos se parece a un nombre de jugador.
+     */
+    coalesce(
+      new.raw_user_meta_data->>'display_name',
+      new.raw_user_meta_data->>'full_name',
+      new.raw_user_meta_data->'custom_claims'->>'global_name',
+      new.raw_user_meta_data->>'user_name',
+      split_part(new.email, '@', 1),
+      'Jugador'
+    ),
     final_handle,
     new.raw_user_meta_data->>'avatar_url',
     bracket,

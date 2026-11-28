@@ -186,6 +186,20 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                   <DiscordGlyph className="w-5 h-5" />
                   Continuar con Discord
                 </button>
+                {/*
+                  Qué trae y qué no trae Discord.
+
+                  Se preguntó por esto tal cual: «¿no trajo nada de mi Discord?».
+                  Con el permiso `identify` solo llegan tu nombre y tu foto; los
+                  mensajes y los servidores de Discord no los da la API sin
+                  permisos de bot que aquí no existen. Decirlo antes es mejor que
+                  dejar que se espere una importación que no va a ocurrir.
+                */}
+                <p className="mt-2.5 text-[11px] text-(--app-text)/45 leading-relaxed text-center">
+                  Trae tu nombre, tu @ y tu foto de Discord. Tus servidores y mensajes de
+                  Discord <strong className="font-semibold text-(--app-text)/60">no</strong> se
+                  importan: se quedan en Discord, como en cualquier otra app.
+                </p>
                 <div className="flex items-center gap-3 my-5">
                   <div className="flex-1 h-px bg-white/10" />
                   <span className="text-[11px] text-(--app-text)/40 uppercase tracking-wider">o</span>
