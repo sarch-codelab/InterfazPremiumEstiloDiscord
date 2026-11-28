@@ -1,109 +1,87 @@
-# Desplegar en Vercel
+# Vercel — desplegado y verificado
 
-La app es 100 % estática después del build: la landing en `/`, la app en
-`/app/`. Vercel solo necesita construirla y servirla.
+**Estado: EN VIVO.** Producción `READY`, promovida.
 
----
+```
+https://ryvak-lake.vercel.app        landing (raíz)
+https://ryvak-lake.vercel.app/app/   la aplicación
+```
 
-## 1. Lo que ya está listo en el repo
-
-| Archivo | Para qué |
+| Dato | Valor |
 | --- | --- |
-| `vercel.json` | Build, salida, rutas, caché y cabeceras |
-| `scripts/postbuild-landing.mjs` | Deja la landing en la raíz y la app en `/app/` |
-| `package.json` → `build` | Typecheck + build + postbuild |
+| Proyecto | `ryvak` · `prj_orNVBxpkLPWGQOMB7BgWVQvUu9zB` |
+| Equipo | `0501201003127-1230's projects` |
+| Repo conectado | `sarch-codelab/InterfazPremiumEstiloDiscord` → rama `main` |
+| Despliegue | `dpl_CpewpE5iPRuunyG92LbavU3DGq2b` |
+| Commit | `faba02c` |
+| Región | `iad1` (Washington D.C.) |
+| Node | 26.x |
+| Plan | Hobby |
 
-No hay que configurar nada a mano en el panel: `vercel.json` manda.
+## Qué confirmó el build
+
+```
+✓ 1779 modules transformed
+  App: 4 archivos referenciados, todos en su sitio
+✓ Landing publicada en la raíz (dist/index.html)
+  App en /app/ · 13 referencias revisadas
+  Assets de la landing: todos presentes
+  Peso de la landing: 37.0 KB
+Build Completed in /vercel/output [1m]
+Deployment completed
+```
+
+Es exactamente el mismo postbuild que corre en local: si faltara un asset,
+el build habría fallado antes de publicar.
+
+11–17 s de build en Vercel. La siguiente vez que se haga push a `main`,
+redespliega solo.
 
 ---
 
-## 2. Primera vez
+## Pendiente: variables de entorno
 
-1. Entra a <https://vercel.com/new>.
-2. Importa `sarch-codelab/InterfazPremiumEstiloDiscord`.
-3. Framework: **Vite** (lo detecta solo con `vercel.json`).
-4. **No** pongas variables de entorno todavía. Sin ellas la app funciona en
-   modo local: mensajes, LFG, torneos, ajustes y voz con micrófono.
-5. Deploy.
+Ahora mismo la app corre en **modo local**: mensajes, LFG, torneos, ajustes y
+voz con micrófono funcionan; el login con Discord está apagado porque no hay
+proyecto de Supabase de RYVAK.
 
-Queda en `https://<proyecto>.vercel.app`. La landing en `/`, la app en `/app/`.
+Cuando ese proyecto exista, hay que añadir en Vercel
+(**Settings → Environment Variables**, entorno Production):
 
-Cada push a `main` redespliega automáticamente. Los PR traen su propia URL de
-previsualización.
-
----
-
-## 3. Qué comprobar después del primer deploy
-
-| Comprobación | Esperado |
+| Variable | Valor |
 | --- | --- |
-| `/` | Landing de RYVAK, fondo carbón |
-| `/app/` | La aplicación carga (no pantalla en blanco) |
-| `/app/#/rendimiento` | Sección de rendimiento |
-| Consola del navegador | Sin 404 |
-| Ajustes → Cuenta | Dice "Modo local (sin servidor)" |
+| `VITE_SUPABASE_URL` | `https://xxxx.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | la llave `publishable` / `anon` |
 
-Si `/app/` sale en blanco, es que el HTML pide un asset que no existe. El build
-ya lo detecta antes de desplegar, así que no debería llegar aquí.
+Después: **Redeploy** (las `VITE_` se hornean en el build; sin redesplegar no
+cambian nada).
 
----
-
-## 4. Variables de entorno
-
-Todas son **públicas** (`VITE_` las hornea en el JS). Nunca pongas aquí una
-llave `service_role`.
-
-| Variable | Cuándo | Valor |
-| --- | --- | --- |
-| `VITE_SUPABASE_URL` | Cuando RYVAK tenga su proyecto | `https://xxxx.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Con el anterior | `sb_publishable_…` o la `anon` JWT |
-| `VITE_SFU_URL` | Solo si despliegas `server/sfu.mjs` | `wss://ryvak-sfu.fly.dev` |
-
-### Ojo con `VITE_SFU_URL`
-
-En local vale `/sfu` porque Vite lo proxya. **Ese valor no sirve en Vercel**:
-allí no hay proxy y la ruta relativa se ignora a propósito (la app va directo a
-malla en vez de esperar 8 segundos a un servidor que no existe).
-
-Por eso, en Vercel:
-
-- Sin SFU desplegado → **deja la variable vacía o no la pongas**.
-- Con SFU desplegado → `wss://…` absoluta.
-
-Vercel no ejecuta `server/sfu.mjs`: es un servidor de sockets de larga vida y
-las funciones serverless no sirven para eso. Va en Fly/Railway/Render.
+`VITE_SFU_URL` **no** se pone con `/sfu` en Vercel: ese valor solo existe en el
+proxy de desarrollo. Si algún día hay SFU desplegado, va la `wss://` absoluta.
 
 ---
 
-## 5. Dominio propio
+## Comprobaciones que no pude hacer desde el sandbox
 
-1. Vercel → proyecto → **Settings → Domains**.
-2. Añade `ryvak.gg` y `www.ryvak.gg`.
-3. En tu registrador, apunta como Vercel indique (normalmente `A 76.76.21.21`
-   y `CNAME cname.vercel-dns.com`).
-4. HTTPS lo emite Vercel solo.
+Este entorno solo tiene salida a GitHub, npm y PyPI. **No llego a
+`ryvak-lake.vercel.app`**, así que las últimas comprobaciones son tuyas, desde
+tu navegador:
 
-Después de conectar el dominio, si usas Supabase, añade esa URL en
-**Authentication → URL Configuration** (`Site URL` y `Redirect URLs`), o el
-login con Discord volverá a `localhost`.
+1. Abre <https://ryvak-lake.vercel.app/> → debe salir la landing de RYVAK.
+2. Abre <https://ryvak-lake.vercel.app/app/> → debe cargar la app, no una
+   pantalla en blanco.
+3. Consola del navegador (F12) → sin errores 404.
+4. Ajustes → Cuenta → debe decir **"Modo local (sin servidor)"**.
+
+Si algo falla, dime el síntoma exacto y lo corrijo.
 
 ---
 
-## 6. Si algo falla
+## Si algo se rompe
 
-| Síntoma | Causa probable |
+| Síntoma | Causa |
 | --- | --- |
-| `/app/` en blanco | Falta un asset. Mira el log del build: el postbuild falla ahí |
-| 404 al recargar `/app/algo` | `vercel.json` no está en la raíz del repo |
-| La landing pierde estilos | Se abrió `/landing.html` en vez de `/` |
-| Login con Discord no vuelve | Falta la URL de Vercel en Supabase |
-| Espera 8 s antes de la voz | `VITE_SFU_URL=/sfu` en Vercel: bórrala o pon la `wss://` |
-
----
-
-## 7. Estado actual
-
-Este sandbox **no tiene salida a internet hacia Vercel**, y el conector de
-Vercel está desconectado en Arena. Por eso el despliegue no se puede lanzar
-desde aquí: hay que hacerlo desde tu cuenta, con los pasos de arriba, o
-conectando la app de Vercel en esta conversación.
+| `/app/` en blanco | Falta un asset; el build habría fallado, mira el log |
+| 404 al recargar `/app/...` | `vercel.json` fuera de la raíz del repo |
+| La landing sale sin estilos | Se abrió `/landing.html` en vez de `/` |
+| El login no aparece | Normal sin `VITE_SUPABASE_*` |

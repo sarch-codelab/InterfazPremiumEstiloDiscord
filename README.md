@@ -118,7 +118,15 @@ SFU, `npm run sfu`.
 `npm run build` deja las dos en `dist/` y `npm run serve` levanta un servidor
 que reproduce el sitio final, con la landing en la raíz y la app en `/app/`.
 
-Para publicarlo: **[VERCEL.md](./VERCEL.md)** (el repo ya trae `vercel.json`).
+Publicado en Vercel:
+
+```
+https://ryvak-lake.vercel.app        landing
+https://ryvak-lake.vercel.app/app/   la aplicación
+```
+
+El repo trae `vercel.json`; el proyecto está enlazado a `main`, así que cada
+push redespliega solo. Detalles en **[VERCEL.md](./VERCEL.md)**.
 
 ## 🔌 Conectar el backend (opcional)
 

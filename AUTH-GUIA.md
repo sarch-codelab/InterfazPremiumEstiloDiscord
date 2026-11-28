@@ -8,6 +8,15 @@ Respuesta corta: **no necesitas Google Cloud**, y el proyecto de Supabase de Inf
 > **No existe todavía un proyecto de RYVAK**, y el `.env` no tiene credenciales.
 > Consecuencia: el login está apagado por diseño y la app va en modo local.
 > Eso no es un fallo de sesión; es que aún no hay servidor de cuentas.
+>
+> **El tope de planes gratis de la organización está lleno** (2 proyectos). Crear
+> el de RYVAK requiere liberar un cupo, o conectar otra cuenta de Supabase que
+> tenga espacio. Mientras tanto, el ERP no se toca.
+>
+> **La cuenta de Supabase conectada en Arena corresponde a otra persona
+> (sarch-codelab).** Para trabajar con la tuya hay que desconectar ese conector
+> desde el panel de apps de Arena y conectar el tuyo; no se puede cambiar desde
+> la conversación.
 
 ---
 
