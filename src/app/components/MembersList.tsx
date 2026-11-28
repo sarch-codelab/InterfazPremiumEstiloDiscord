@@ -6,6 +6,7 @@ import { Avatar } from './Avatar';
 import { IconButton } from './ui/IconButton';
 import type { User } from '../types';
 import { OWN_USER_ID } from '../store/seed';
+import { getRemoteUserId, useAppState } from '../store/store';
 
 interface MembersListProps {
   users: Record<string, User>;
@@ -15,8 +16,37 @@ interface MembersListProps {
 export function MembersList({ users, onClose }: MembersListProps) {
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
+  const state = useAppState();
 
-  const all = Object.values(users);
+  /**
+   * Tu usuario siempre está en la lista, aunque el mapa todavía no lo tenga.
+   *
+   * Es lo que pasaba tras arreglar el perfil: con sesión tu usuario se guarda
+   * bajo tu uuid, así que `users['me']` desaparecía y la cabecera decía
+   * "Miembros — 1" con la lista vacía debajo, porque ese 1 era justo el que no
+   * se encontraba. El estado de conexión real de otros usuarios todavía no
+   * llega de la base (solo dentro de las salas de voz), y eso se nota.
+   */
+  const withMe: Record<string, User> = (() => {
+    if (!state.profile.name) return users;
+    const remote = getRemoteUserId();
+    const id = remote ?? OWN_USER_ID;
+    if (users[id]) return users;
+    return {
+      ...users,
+      [id]: {
+        id,
+        name: state.profile.name,
+        handle: state.profile.handle || 'tu-usuario',
+        initials: state.profile.name.slice(0, 2).toUpperCase(),
+        status: 'online',
+        accent: '#F2F0F5',
+        image: state.profile.avatar,
+      },
+    };
+  })();
+
+  const all = Object.values(withMe);
   const matches = (u: User) => !query || u.name.toLowerCase().includes(query) || u.handle.includes(query);
   const online = all.filter((u) => u.status !== 'offline' && matches(u));
   const offline = all.filter((u) => u.status === 'offline' && matches(u));

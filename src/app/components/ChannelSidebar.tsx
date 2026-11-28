@@ -45,8 +45,8 @@ export function ChannelSidebar({
   unreadByChannel = {},
   profileName = '',
 }: ChannelSidebarProps) {
-  const [collapsedText, setCollapsedText] = useState(false);
-  const [collapsedVoice, setCollapsedVoice] = useState(false);
+  /** Plegado por categoría, indexado por el nombre de la categoría. */
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [mutedChannels, setMutedChannels] = useState<Record<string, boolean>>({});
   /** Código recién creado, para enseñarlo y poder copiarlo otra vez. */
   const [describeOpen, setDescribeOpen] = useState(false);
@@ -92,9 +92,38 @@ export function ChannelSidebar({
 
   const menu = useContextMenu<Channel>();
 
-  const textChannels = server.channels.filter((c) => c.type === 'text');
   const voiceChannels = server.channels.filter((c) => c.type === 'voice');
   const activeVoiceChannel = voiceChannels.find((c) => c.id === activeVoiceId) ?? null;
+
+  /**
+   * Canales agrupados por categoría, en el orden en que aparecen.
+   *
+   * Los canales sin categoría van al final bajo "Sin categoría", que es lo que
+   * hace Discord. Se calcula en el render (son pocos canales) para no guardar
+   * estado derivado que se pueda quedar desfasado al crear o renombrar.
+   */
+  const groups = (() => {
+    const order: string[] = [];
+    const byCategory = new Map<string, typeof server.channels>();
+    for (const channel of server.channels) {
+      const label = channel.category?.trim() || 'Sin categoría';
+      if (!byCategory.has(label)) {
+        byCategory.set(label, []);
+        order.push(label);
+      }
+      byCategory.get(label)!.push(channel);
+    }
+    // "Sin categoría" siempre al final, aunque se haya visto antes.
+    const sorted = order.sort((a, b) => Number(a === 'Sin categoría') - Number(b === 'Sin categoría'));
+    return sorted.map((label) => ({
+      key: label,
+      label,
+      channels: byCategory.get(label)!,
+    }));
+  })();
+
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const buildMenu = (channel: Channel): ContextMenuItem[] => [
     {
@@ -191,73 +220,69 @@ export function ChannelSidebar({
 
       {/* Listas */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 md:pb-16 scrollbar-thin">
-        <ChannelGroup
-          label="Canales de texto"
-          collapsed={collapsedText}
-          onToggle={() => setCollapsedText((v) => !v)}
-          onCreate={() => setCreateOpen(true)}
-          createLabel="Crear canal de texto"
-        >
-          {textChannels.map((channel) => (
-            <ChannelButton
-              key={channel.id}
-              channel={channel}
-              active={activeChannelId === channel.id}
-              muted={mutedChannels[channel.id]}
-              unread={unreadByChannel[channel.id] ?? 0}
-              onClick={() => onSelectChannel(channel.id)}
-              onContext={(e) => menu.open(e, channel)}
-            />
-          ))}
-          {textChannels.length === 0 && (
-            <p className="px-3 py-2 text-xs text-(--app-text)/50">No hay canales de texto.</p>
-          )}
-        </ChannelGroup>
-
-        <ChannelGroup
-          label="Canales de voz"
-          collapsed={collapsedVoice}
-          onToggle={() => setCollapsedVoice((v) => !v)}
-          createLabel="Crear canal de voz"
-          onCreate={() => {
-            const name = window.prompt('Nombre del canal de voz');
-            if (name) actions.createChannel(server.id, name, 'voice');
-          }}
-        >
-          {voiceChannels.map((channel) => (
-            <ChannelButton
-              key={channel.id}
-              channel={channel}
-              active={activeVoiceId === channel.id}
-              muted={mutedChannels[channel.id]}
-              onClick={() => {
-                const next = activeVoiceId === channel.id ? null : channel.id;
-                setActiveVoiceId(next);
-                setVoiceSession(next ? channel : null);
-              }}
-              onContext={(e) => menu.open(e, channel)}
-            />
-          ))}
-
-          {activeVoiceChannel && (
-            <div className="mt-2 rounded-lg border border-[#A3F51E]/30 bg-[#A3F51E]/10 p-2.5">
-              <p className="text-xs font-semibold text-[#A3F51E] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#A3F51E]" aria-hidden />
-                En voz: {activeVoiceChannel.name}
-              </p>
-              <button
-                type="button"
+        {/*
+          Categorías, como Discord. Antes eran dos bloques fijos (texto y voz)
+          sin importar cómo estuviera organizado el espacio: con ocho canales
+          la lista se volvía un muro y no había forma de agrupar nada. Cada
+          categoría se pliega por separado y los canales sin categoría se
+          quedan al final, sin cabecera.
+        */}
+        {groups.map((group) => (
+          <ChannelGroup
+            key={group.key}
+            label={group.label}
+            collapsed={collapsedGroups[group.key] ?? false}
+            onToggle={() => toggleGroup(group.key)}
+            onCreate={() => setCreateOpen(true)}
+            createLabel="Crear canal de texto"
+          >
+            {group.channels.map((channel) => (
+              <ChannelButton
+                key={channel.id}
+                channel={channel}
+                active={
+                  channel.type === 'voice'
+                    ? activeVoiceId === channel.id
+                    : activeChannelId === channel.id
+                }
+                muted={mutedChannels[channel.id]}
+                unread={unreadByChannel[channel.id] ?? 0}
                 onClick={() => {
-                  setActiveVoiceId(null);
-                  setVoiceSession(null);
+                  if (channel.type === 'voice') {
+                    const next = activeVoiceId === channel.id ? null : channel.id;
+                    setActiveVoiceId(next);
+                    setVoiceSession(next ? channel : null);
+                  } else {
+                    onSelectChannel(channel.id);
+                  }
                 }}
-                className="mt-2 w-full text-xs px-2 py-1.5 rounded-md bg-[#F04452] text-white font-semibold hover:bg-[#C0353B]"
-              >
-                Desconectar
-              </button>
-            </div>
-          )}
-        </ChannelGroup>
+                onContext={(e) => menu.open(e, channel)}
+              />
+            ))}
+            {group.channels.length === 0 && (
+              <p className="px-3 py-2 text-xs text-(--app-text)/50">Sin canales.</p>
+            )}
+          </ChannelGroup>
+        ))}
+
+        {activeVoiceChannel && (
+          <div className="mt-2 rounded-lg border border-[#A3F51E]/30 bg-[#A3F51E]/10 p-2.5">
+            <p className="text-xs font-semibold text-[#A3F51E] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#A3F51E]" aria-hidden />
+              En voz: {activeVoiceChannel.name}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceSession(null);
+                setActiveVoiceId(null);
+              }}
+              className="mt-1.5 text-xs text-[#A3F51E]/80 hover:text-[#A3F51E] underline"
+            >
+              Salir de la voz
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sesión de voz real (flotante) */}

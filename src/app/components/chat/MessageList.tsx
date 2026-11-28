@@ -28,6 +28,11 @@ const QUICK_EMOJI = ['👍', '🔥', '😂', '🎉', '👀', '💡'];
 interface MessageListProps {
   messages: Message[];
   users: Record<string, User>;
+  /**
+   * Tu perfil. Hace falta para resolver los mensajes guardados cuando tu
+   * usuario vivía bajo otra clave: sin esto salían como "Desconocido".
+   */
+  me?: { name: string; avatar: string | null } | null;
   conversationId: string;
   /** Nombre del canal o del usuario, para el estado vacío. */
   title: string;
@@ -44,6 +49,7 @@ interface MessageListProps {
 export function MessageList({
   messages,
   users,
+  me: myProfile,
   conversationId,
   title,
   isChannel,
@@ -84,6 +90,30 @@ export function MessageList({
    */
   const isMine = (authorId: string) =>
     authorId === OWN_USER_ID || (me != null && authorId === me.id);
+
+  /**
+   * Autor de un mensaje, con respaldo para los que se enviaron antes.
+   *
+   * Los mensajes guardados cuando el perfil vivía bajo `me` siguen teniendo ese
+   * id en la base. Al pasar el perfil a tu uuid, `users['me']` desaparecía y
+   * esos mensajes se pintaban como "Desconocido". Si el mensaje es tuyo, se
+   * resuelve con tu perfil.
+   */
+  const authorOf = (authorId: string) => {
+    const user = users[authorId];
+    if (user) return user;
+    if (!isMine(authorId)) return undefined;
+    const name = myProfile?.name || 'Tú';
+    return {
+      id: authorId,
+      name,
+      handle: '',
+      initials: name.slice(0, 2).toUpperCase(),
+      status: 'online' as const,
+      accent: '#F2F0F5',
+      image: myProfile?.avatar ?? null,
+    };
+  };
 
   // Autoscroll solo si el usuario ya estaba abajo (no interrumpe la lectura).
   const lastCount = useRef(messages.length);
@@ -225,7 +255,7 @@ export function MessageList({
         )}
 
         {visible.map((msg, index) => {
-          const author = users[msg.authorId];
+          const author = authorOf(msg.authorId);
           const prev = visible[index - 1];
           const isOwn = isMine(msg.authorId);
           const newDay = !prev || !isSameDay(prev.createdAt, msg.createdAt);
