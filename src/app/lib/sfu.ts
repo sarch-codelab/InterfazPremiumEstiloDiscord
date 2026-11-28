@@ -62,19 +62,33 @@ export interface SfuHandlers {
  */
 export function readSfuUrl(): string | null {
   const env = import.meta.env as unknown as Record<string, string | undefined>;
-  const url = env.VITE_SFU_URL?.trim();
+  const raw = env.VITE_SFU_URL;
+  if (!raw) return null;
+
+  const url = raw.trim();
   if (!url) return null;
 
-  // Ruta relativa: se resuelve contra el origen actual con esquema WebSocket.
-  if (url.startsWith('/')) {
+  /**
+   * Ruta relativa (/sfu): solo en desarrollo, donde Vite la proxya a
+   * server/sfu.mjs. En un build de producción no existe ese proxy, así que
+   * usarla haría esperar 8 segundos antes de caer a malla. Se compara con
+   * `charAt` en vez de `startsWith` porque el minificador puede plegar una
+   * expresión demasiado lista y cambiar el significado.
+   */
+  const isRelative = url.charAt(0) === '/';
+  if (isRelative) {
+    if (!import.meta.env.DEV) return null;
     if (typeof window === 'undefined' || !window.location) return null;
     const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${scheme}//${window.location.host}${url.replace(/\/+$/, '')}`;
   }
 
-  // ws:// para desarrollo, wss:// obligatorio en producción (HTTPS).
-  if (!/^wss?:\/\//i.test(url)) return null;
-  return url.replace(/\/+$/, '');
+  /** Absoluta: tiene que ser WebSocket, no HTTP. */
+  const isWebSocket = url.startsWith('ws://') || url.startsWith('wss://');
+  if (!isWebSocket) return null;
+
+  // Sin barra final, para que la URL de las salas quede limpia.
+  return url.endsWith('/') ? url.slice(0, -1) : url;
 }
 
 export function isSfuConfigured(): boolean {

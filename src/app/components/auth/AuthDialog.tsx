@@ -86,8 +86,19 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
     }
   };
 
+  /**
+   * Login con proveedor. Si no hay backend, se explica en vez de no hacer nada:
+   * un botón que ignora el clic parece roto y no lo está, simplemente falta
+   * la pieza del servidor.
+   */
   const provider = async (p: 'google' | 'discord') => {
     setError(null);
+    if (!configured) {
+      setError(
+        'Discord necesita el servidor de RYVAK conectado. Mientras tanto, tu perfil se guarda solo en este navegador y puedes usar todo lo demás.',
+      );
+      return;
+    }
     setBusy(true);
     const res = await signInWithProvider(p);
     setBusy(false);
@@ -128,9 +139,9 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
             <div className="mb-4 rounded-lg bg-[#F5B324]/10 border border-[#F5B324]/30 px-3 py-2.5">
               <p className="text-xs text-[#F5B324] font-medium mb-1">Modo local</p>
               <p className="text-xs text-(--app-text)/70 leading-relaxed">
-                El backend aún no está conectado, así que tu cuenta se guarda solo en este
-                dispositivo. Todo funciona; cuando lo conectes, aquí podrás entrar con Discord
-                o correo y tus mensajes se sincronizarán entre dispositivos.
+                Ahora mismo no hay servidor conectado, así que <strong>no hay cuentas ni contraseñas</strong>:
+                tu perfil vive solo en este navegador y todo lo demás funciona igual. Discord
+                se enciende en cuanto RYVAK tenga su propio backend, con el botón de abajo.
               </p>
             </div>
           )}
@@ -160,13 +171,23 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                         decision, y el publico objetivo no lo pide. */}
                     <button
                       type="button"
-                      disabled={busy || !configured}
+                      disabled={busy}
                       onClick={() => void provider('discord')}
-                      className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-[#5865F2] text-white text-sm font-bold hover:bg-[#4752C4] active:scale-[0.99] disabled:opacity-40 disabled:pointer-events-none transition-all"
+                      aria-describedby={!configured ? 'discord-sin-backend' : undefined}
+                      className={`w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold transition-all active:scale-[0.99] ${
+                        configured
+                          ? 'bg-[#5865F2] text-white hover:bg-[#4752C4]'
+                          : 'bg-[#5865F2]/25 text-white/45 cursor-not-allowed'
+                      }`}
                     >
                       <DiscordGlyph className="w-5 h-5" />
                       Continuar con Discord
                     </button>
+                    {!configured && (
+                      <p id="discord-sin-backend" className="text-[11px] text-(--app-text)/50 text-center leading-relaxed">
+                        Se activa cuando el servidor esté conectado.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 mb-4">
                     <div className="flex-1 h-px bg-white/10" />
@@ -208,8 +229,14 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
 
               <button
                 type="button"
-                onClick={() => void submit()}
-                disabled={busy || !email || (mode !== 'magic' && password.length < 6)}
+                onClick={() => {
+                  if (!configured) {
+                    setError('Para crear una cuenta hace falta el servidor conectado. Por ahora el perfil es local.');
+                    return;
+                  }
+                  void submit();
+                }}
+                disabled={busy || (configured && (!email || (mode !== 'magic' && password.length < 6)))}
                 className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
                 {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
