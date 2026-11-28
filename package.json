@@ -24,14 +24,17 @@
     "trace:logo": "node scripts/trace-logo.mjs",
     "gen:logo": "node scripts/gen-logo-tsx.mjs",
     "logo": "npm run trace:logo && npm run gen:logo",
-    "generate:ringtone": "node scripts/generate-ringtone.mjs"
+    "generate:ringtone": "node scripts/generate-ringtone.mjs",
+    "push": "node server/push.mjs"
   },
   "dependencies": {
     "@radix-ui/react-popover": "1.1.6",
     "@supabase/supabase-js": "^2.119.2",
+    "https-proxy-agent": "^7.0.6",
     "lucide-react": "0.487.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "web-push": "^3.6.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {

@@ -16,7 +16,14 @@ import {
 } from 'lucide-react';
 import type { ThemeId } from '../types';
 import { actions, useAppState } from '../store/store';
-import { getSyncState, subscribeSync } from '../lib/sync';
+import { getAccount, getSyncState, subscribeSync } from '../lib/sync';
+import {
+  disablePush,
+  enablePush,
+  isPushSubscribed,
+  pushState,
+  type PushState,
+} from '../lib/push';
 import { isBackendConfigured } from '../lib/supabaseClient';
 import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import { IconButton } from './ui/IconButton';
@@ -57,6 +64,100 @@ const shortcuts = [
   { keys: ['Shift', 'Enter'], action: 'Salto de línea' },
   { keys: ['↑'], action: 'Editar el último mensaje propio' },
 ];
+
+/**
+ * Notificaciones del sistema (Web Push).
+ *
+ * El texto anterior decía que hacían falta un backend y una demo. Ya no: hay
+ * servidor (`server/push.mjs`) y el service worker recibe. Lo que se muestra
+ * ahora es el estado real de este navegador, con el motivo exacto cuando no se
+ * puede activar.
+ */
+function NotificationsSection() {
+  const [state, setState] = useState<PushState>(() => pushState());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void isPushSubscribed().then((subscribed) => {
+      if (subscribed) setState('subscribed');
+    });
+  }, []);
+
+  const activate = async () => {
+    setBusy(true);
+    setError(null);
+    const account = getAccount();
+    if (!account) {
+      setBusy(false);
+      setError('Necesitas una cuenta para recibir notificaciones.');
+      return;
+    }
+    const next = await enablePush(account.id);
+    setState(next);
+    setBusy(false);
+  };
+
+  const deactivate = async () => {
+    setBusy(true);
+    const account = getAccount();
+    if (account) await disablePush(account.id);
+    setState(pushState());
+    setBusy(false);
+  };
+
+  return (
+    <section className="max-w-2xl bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+      <h3 className="font-semibold text-(--app-text) mb-1">Notificaciones del sistema</h3>
+      <p className="text-sm text-(--app-text)/70 mb-4">
+        Recibe un aviso en el móvil o en el escritorio cuando te escriban, aunque la app esté cerrada.
+      </p>
+
+      {state === 'unsupported' && (
+        <p className="text-sm text-[#F5B324]">
+          Este navegador no soporta notificaciones push, o la app no tiene las claves configuradas. En iPhone
+          hay que instalar la app en la pantalla de inicio primero.
+        </p>
+      )}
+
+      {state === 'denied' && (
+        <p className="text-sm text-[#F04452]">
+          Las bloqueaste en este navegador. Para activarlas: candado en la barra de direcciones → Notificaciones
+          → Permitir, y recarga.
+        </p>
+      )}
+
+      {(state === 'default' || state === 'granted') && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void activate()}
+          className="px-4 py-2.5 rounded-lg bg-[#7C3AED] hover:bg-[#6B2ED6] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+        >
+          {busy ? 'Activando…' : 'Activar notificaciones'}
+        </button>
+      )}
+
+      {state === 'subscribed' && (
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-[#A3F51E] flex items-center gap-2">
+            <Check className="w-4 h-4" aria-hidden /> Activadas en este dispositivo
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void deactivate()}
+            className="text-sm text-(--app-text)/60 hover:text-(--app-text) underline"
+          >
+            Desactivar
+          </button>
+        </div>
+      )}
+
+      {error && <p className="mt-3 text-sm text-[#F04452]">{error}</p>}
+    </section>
+  );
+}
 
 export function SettingsOverlay({
   isOpen,
@@ -391,12 +492,7 @@ export function SettingsOverlay({
               </div>
             )}
 
-            {category === 2 && (
-              <Section
-                title="Notificaciones"
-                text="Las notificaciones del sistema requieren la Push API y un backend. En esta demo los contadores de no leídos funcionan dentro de la app."
-              />
-            )}
+            {category === 2 && <NotificationsSection />}
             {category === 3 && (
               <Section
                 title="Privacidad"
