@@ -256,6 +256,8 @@ export function mergeRemote(input: {
             id: row.id,
             name: row.name,
             type: row.kind,
+            topic: row.topic,
+            category: row.category,
           })),
         };
       });

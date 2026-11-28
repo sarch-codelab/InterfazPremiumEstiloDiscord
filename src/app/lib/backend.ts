@@ -362,6 +362,7 @@ export interface RemoteChannel {
   kind: 'text' | 'voice';
   position: number | null;
   topic: string | null;
+  category: string | null;
 }
 
 export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
@@ -620,7 +621,7 @@ export async function createSpaceWithChannels(input: {
   const { data: channels, error: channelsError } = await client
     .from('nx_channels')
     .insert(seedChannels.map((c) => ({ ...c, space_id: spaceRow.id })))
-    .select('id, space_id, name, kind, position, topic');
+    .select('id, space_id, name, kind, position, topic, category');
 
   if (channelsError) return fail(messageOf(channelsError));
 
@@ -634,7 +635,7 @@ export async function createSpaceWithChannels(input: {
       isPublic: spaceRow.is_public,
       ownerId: spaceRow.owner_id,
     },
-    channels: (channels as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null }[]).map(
+    channels: (channels as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null; category: string | null }[]).map(
       (row) => ({
         id: row.id,
         spaceId: row.space_id,
@@ -642,6 +643,7 @@ export async function createSpaceWithChannels(input: {
         kind: row.kind,
         position: row.position,
         topic: row.topic,
+        category: row.category,
       }),
     ),
   });
@@ -735,6 +737,7 @@ export async function createChannelRemote(input: {
     kind: 'text' | 'voice';
     position: number | null;
     topic: string | null;
+    category: string | null;
   };
   return ok({
     id: row.id,
@@ -743,6 +746,7 @@ export async function createChannelRemote(input: {
     kind: row.kind,
     position: row.position,
     topic: row.topic,
+    category: row.category,
   });
 }
 
@@ -752,13 +756,13 @@ export async function fetchChannels(spaceId: string): Promise<BackendResult<Remo
 
   const { data, error } = await client
     .from('nx_channels')
-    .select('id, space_id, name, kind, position, topic')
+    .select('id, space_id, name, kind, position, topic, category')
     .eq('space_id', spaceId)
     .order('position', { ascending: true });
 
   if (error) return fail(messageOf(error));
   return ok(
-    (data as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null }[]).map(
+    (data as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null; category: string | null }[]).map(
       (row) => ({
         id: row.id,
         spaceId: row.space_id,
@@ -766,6 +770,7 @@ export async function fetchChannels(spaceId: string): Promise<BackendResult<Remo
         kind: row.kind,
         position: row.position,
         topic: row.topic,
+        category: row.category,
       }),
     ),
   );

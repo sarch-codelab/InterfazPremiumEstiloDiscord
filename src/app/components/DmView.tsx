@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { ArrowLeft, Music, Phone, Video } from 'lucide-react';
 import type { Message, User } from '../types';
-import { actions } from '../store/store';
+import { actions, useAppState } from '../store/store';
 import { Avatar } from './Avatar';
 import { MessageList } from './chat/MessageList';
 import { IconButton } from './ui/IconButton';
@@ -27,6 +27,8 @@ export function DmView({
   onToggleMusic,
   onBack,
 }: DmViewProps) {
+  // Tu perfil, para resolver tus propios mensajes antiguos.
+  const profile = useAppState().profile;
   const send = useCallback(
     (content: string) => actions.sendMessage(conversationId, content),
     [conversationId],
@@ -79,6 +81,7 @@ export function DmView({
         conversationId={conversationId}
         messages={messages}
         users={users}
+        me={profile}
         title={user.name}
         isChannel={false}
         onSend={send}

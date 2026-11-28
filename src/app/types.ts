@@ -43,6 +43,15 @@ export interface Channel {
   id: string;
   name: string;
   type: ChannelType;
+  /** Tema del canal, como en Discord: se muestra bajo el nombre. */
+  topic?: string | null;
+  /**
+   * Categoría que agrupa el canal («Empezar», «Comunidad»…).
+   *
+   * Discord organiza así la lista y cada categoría se pliega por su cuenta.
+   * Sin esto todo caía en dos bloques fijos, texto y voz.
+   */
+  category?: string | null;
 }
 
 export interface Server {

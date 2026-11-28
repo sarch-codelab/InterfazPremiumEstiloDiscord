@@ -1002,3 +1002,21 @@ select s.id, s.owner_id, 'owner'
 from public.nx_spaces s
 where s.owner_id is not null
 on conflict (space_id, user_id) do update set role = 'owner';
+
+-- ---------------------------------------------------------------------------
+-- 16. CATEGORÍAS DE CANALES
+--
+-- Discord agrupa los canales en categorías («Empezar», «Información»,
+-- «Comunidad») y cada una se pliega por separado. Aquí solo había dos bloques
+-- fijos, «Canales de texto» y «Canales de voz», así que un espacio con muchos
+-- canales se convertía en una lista plana imposible de recorrer.
+--
+-- `category` es texto libre a propósito: crear categorías es parte de
+-- organizar el espacio, y una tabla aparte solo añadiría una unión más en cada
+-- lectura sin darnos nada mientras no haya permisos por categoría.
+-- ---------------------------------------------------------------------------
+alter table public.nx_channels
+  add column if not exists category text;
+
+comment on column public.nx_channels.category is
+  'Nombre de la categoría que agrupa el canal. NULL = sin categoría.';

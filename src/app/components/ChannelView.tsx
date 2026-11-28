@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { ArrowLeft, Bell, Hash, Music, Pin, Search, Users, Volume2 } from 'lucide-react';
+import { ArrowLeft, Hash, Music, Search, Users, Volume2 } from 'lucide-react';
 import type { Channel, Message, User } from '../types';
-import { actions } from '../store/store';
+import { actions, useAppState } from '../store/store';
 import { MessageList } from './chat/MessageList';
 import { linkAttachment, uploadAttachment } from '../lib/attachments';
 import { IconButton } from './ui/IconButton';
@@ -29,6 +29,8 @@ export function ChannelView({
   onToggleMembers,
   membersOpen,
 }: ChannelViewProps) {
+  // Tu perfil, para resolver tus propios mensajes antiguos.
+  const profile = useAppState().profile;
   const conversationId = channel.id;
 
   /**
@@ -83,17 +85,29 @@ export function ChannelView({
             <Hash className="w-5 h-5 text-(--app-text)/70 flex-shrink-0" aria-hidden />
           )}
           <h1 className="font-bold text-(--app-text) text-sm md:text-base truncate">{channel.name}</h1>
+          {/*
+            Discord pone el tema junto al nombre. Nosotros lo teníamos guardado
+            en la base y se descartaba al mapear: se veía en la tarjeta de
+            invitación pero no dentro del canal.
+          */}
+          {channel.topic && (
+            <>
+              <span aria-hidden className="hidden md:block w-px h-4 bg-white/15 flex-shrink-0" />
+              <p className="hidden md:block text-xs text-(--app-text)/55 truncate max-w-[28ch] lg:max-w-[40ch]">
+                {channel.topic}
+              </p>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <IconButton label="Reproductor de música" active={musicVisible} onClick={onToggleMusic}>
             <Music className="w-5 h-5" aria-hidden />
           </IconButton>
-          <IconButton label="Notificaciones del canal" disabled className="hidden sm:inline-flex">
-            <Bell className="w-5 h-5" aria-hidden />
-          </IconButton>
-          <IconButton label="Mensajes fijados" disabled className="hidden sm:inline-flex">
-            <Pin className="w-5 h-5" aria-hidden />
-          </IconButton>
+          {/*
+            Aquí había dos botones deshabilitados (campana y chincheta): no hay
+            notificaciones por canal ni mensajes fijados. Se veían en gris y no
+            hacían nada. Se quitan hasta que existan.
+          */}
           <IconButton
             label={membersOpen ? 'Ocultar lista de miembros' : 'Mostrar lista de miembros'}
             active={membersOpen}
@@ -145,6 +159,7 @@ export function ChannelView({
           conversationId={conversationId}
           messages={messages}
           users={users}
+          me={profile}
           title={channel.name}
           isChannel
           onSend={(content, files) => void send(content, files)}
