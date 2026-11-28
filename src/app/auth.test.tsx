@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { parseHash, routeToHash } from './store/router';
 import { __setSessionForTests, mapUser } from './lib/backend';
@@ -89,6 +89,85 @@ describe('ruta /auth', () => {
     expect(await screen.findByRole('alert')).toBeDefined();
   });
 
+  it('la contraseña trae ojito y se puede ver lo escrito', async () => {
+    renderAt('#/auth');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+
+    const campo = screen.getByLabelText(/^contraseña$/i) as HTMLInputElement;
+    expect(campo.type).toBe('password');
+
+    // El ojito empieza oculto y dice lo que hace.
+    const ojo = screen.getByRole('button', { name: /mostrar la contraseña/i });
+    expect(ojo.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(ojo);
+    // Tras pulsarlo, el campo es texto plano y el icono ofrece lo contrario.
+    expect((screen.getByLabelText(/^contraseña$/i) as HTMLInputElement).type).toBe('text');
+    const ocultar = screen.getByRole('button', { name: /ocultar la contraseña/i });
+    expect(ocultar.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(ocultar);
+    expect((screen.getByLabelText(/^contraseña$/i) as HTMLInputElement).type).toBe('password');
+  });
+
+  it('avisa si Bloq Mayús está puesto mientras se escribe la contraseña', async () => {
+    renderAt('#/auth');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+
+    const campo = screen.getByLabelText(/^contraseña$/i);
+    // Escribir con Bloq Mayús activo es la causa número uno de «mi contraseña
+    // no funciona»: se avisa en el momento, no después de fallar.
+    // `getModifierState` no viaja en el objeto de `fireEvent`: se adjunta al
+    // evento real, que es lo que el navegador hace al pulsar una tecla.
+    const tecla = (tipo: 'keydown' | 'keyup', bloqMayus: boolean) => {
+      const evento = new KeyboardEvent(tipo, { key: 'A', bubbles: true });
+      Object.defineProperty(evento, 'getModifierState', { value: () => bloqMayus });
+      act(() => {
+        campo.dispatchEvent(evento);
+      });
+    };
+
+    tecla('keydown', true);
+    expect(await screen.findByText(/bloq mayús está activado/i)).toBeDefined();
+
+    // Al desactivarla, el aviso desaparece sin salir del campo.
+    tecla('keyup', false);
+    expect(screen.queryByText(/bloq mayús está activado/i)).toBeNull();
+  });
+
+  it('el correo no tiene ojito: no hay nada que revelar', async () => {
+    renderAt('#/auth');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+
+    expect(screen.getByLabelText(/correo/i)).toBeDefined();
+    for (const boton of screen.getAllByRole('button')) {
+      expect(boton.getAttribute('aria-label') ?? '').not.toMatch(/correo/i);
+    }
+  });
+
+  it('Discord va debajo del formulario, con la cuenta primero', async () => {
+    renderAt('#/auth');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+
+    const discord = screen.getByRole('button', { name: /continuar con discord/i });
+    const entrar = screen.getByRole('button', { name: /^entrar$/i });
+
+    // El fallo: el azul de Discord iba arriba, del tamaño de un botón
+    // principal, y tapaba el formulario. Ahora la acción principal es la de
+    // la cuenta y Discord es el atajo de abajo.
+    expect(entrar.compareDocumentPosition(discord) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Y queda claro qué llega de Discord y qué no, justo debajo del botón.
+    // El texto va partido por el <strong> de «no»: se busca por la frase del
+    // párrafo completo, no por un trozo.
+    const aclaracion = screen.getByText((_, el) => {
+      const texto = el?.textContent ?? '';
+      return el?.tagName === 'P' && texto.includes('no se pueden importar');
+    });
+    expect(
+      discord.compareDocumentPosition(aclaracion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('no deja enviar con datos incompletos', async () => {
     renderAt('#/auth');
     await screen.findByRole('heading', { name: /entra a ryvak/i });
@@ -100,7 +179,9 @@ describe('ruta /auth', () => {
     // Falta la contraseña: sigue deshabilitado.
     expect(submit.disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText(/contraseña/i), { target: { value: 'secreta123' } });
+    // `getByLabelText` con el nombre exacto: el botón del ojito también lleva
+    // «contraseña» en su nombre accesible.
+    fireEvent.change(screen.getByLabelText(/^contraseña$/i), { target: { value: 'secreta123' } });
     expect(submit.disabled).toBe(false);
 
     // Con datos válidos pero sin servidor, el clic explica el motivo. Un botón
@@ -119,7 +200,16 @@ describe('el acceso no se puede saltar', () => {
 
   // El fallo original: se pulsaba "Volver" y se entraba sin cuenta.
   // Estos casos fijan que ninguna ruta, token ni marca vieja abre la app.
-  const rutas = ['#/', '#/lfg', '#/torneos', '#/perfil', '#/seguridad', '#/rendimiento', '#/c/uno/dos', '#/dm/x'];
+  const rutas = [
+    '#/',
+    '#/lfg',
+    '#/torneos',
+    '#/perfil',
+    '#/seguridad',
+    '#/rendimiento',
+    '#/c/uno/dos',
+    '#/dm/x',
+  ];
 
   for (const hash of rutas) {
     it(`sin sesión, ${hash} no muestra la app`, async () => {

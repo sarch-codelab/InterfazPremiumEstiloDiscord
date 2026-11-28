@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
 import {
   signInWithEmail,
   signInWithProvider,
@@ -106,7 +106,8 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   // en vez de dejar un botón muerto que parece roto.
   const ageNumber = Number(age);
   const ageValid = Number.isInteger(ageNumber) && ageNumber >= 13 && ageNumber <= 120;
-  const underage = age.trim() !== '' && Number.isInteger(ageNumber) && ageNumber > 0 && ageNumber < 13;
+  const underage =
+    age.trim() !== '' && Number.isInteger(ageNumber) && ageNumber > 0 && ageNumber < 13;
   const filledIn = email.length > 0 && password.length >= 6 && (mode !== 'signup' || ageValid);
   const canSubmit = filledIn && !busy;
 
@@ -146,7 +147,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
             </h1>
             <p className="text-sm text-(--app-text)/55 leading-relaxed">
               {mode === 'signup'
-                ? 'Un nick, tu Discord y ya estás dentro.'
+                ? 'Tu nick, tu correo y ya estás dentro.'
                 : 'Tu gente, tus canales y tus partidas en un solo sitio.'}
             </p>
           </div>
@@ -156,8 +157,8 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               <div className="mb-5 rounded-lg bg-[#F5B324]/10 border border-[#F5B324]/30 px-3 py-2.5">
                 <p className="text-xs text-[#F5B324] font-medium mb-1">Modo local</p>
                 <p className="text-xs text-(--app-text)/70 leading-relaxed">
-                  No hay servidor conectado en este build, así que no hay cuentas. Puedes usar
-                  RYVAK igual: tu perfil se guarda en este navegador.
+                  No hay servidor conectado en este build, así que no hay cuentas. Puedes usar RYVAK
+                  igual: tu perfil se guarda en este navegador.
                 </p>
               </div>
             )}
@@ -177,35 +178,6 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               </div>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void provider()}
-                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-[#5865F2] text-white text-sm font-bold hover:bg-[#4752C4] active:scale-[0.99] transition-all disabled:opacity-60 disabled:pointer-events-none"
-                >
-                  <DiscordGlyph className="w-5 h-5" />
-                  Continuar con Discord
-                </button>
-                {/*
-                  Qué trae y qué no trae Discord.
-
-                  Se preguntó por esto tal cual: «¿no trajo nada de mi Discord?».
-                  Con el permiso `identify` solo llegan tu nombre y tu foto; los
-                  mensajes y los servidores de Discord no los da la API sin
-                  permisos de bot que aquí no existen. Decirlo antes es mejor que
-                  dejar que se espere una importación que no va a ocurrir.
-                */}
-                <p className="mt-2.5 text-[11px] text-(--app-text)/45 leading-relaxed text-center">
-                  Trae tu nombre, tu @ y tu foto de Discord. Tus servidores y mensajes de
-                  Discord <strong className="font-semibold text-(--app-text)/60">no</strong> se
-                  importan: se quedan en Discord, como en cualquier otra app.
-                </p>
-                <div className="flex items-center gap-3 my-5">
-                  <div className="flex-1 h-px bg-white/10" />
-                  <span className="text-[11px] text-(--app-text)/40 uppercase tracking-wider">o</span>
-                  <div className="flex-1 h-px bg-white/10" />
-                </div>
-
                 <div className="space-y-3">
                   {mode === 'signup' && (
                     <>
@@ -229,8 +201,8 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                           role="alert"
                           className="text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-md px-2.5 py-2 leading-relaxed"
                         >
-                          RYVAK es para mayores de 13 años. Si eres menor, pide a un adulto
-                          que revise las normas antes de crear la cuenta.
+                          RYVAK es para mayores de 13 años. Si eres menor, pide a un adulto que
+                          revise las normas antes de crear la cuenta.
                         </p>
                       )}
                     </>
@@ -249,6 +221,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                     onChange={setPassword}
                     placeholder="Mínimo 6 caracteres"
                     type="password"
+                    revealable
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     onEnter={canSubmit ? () => void submit() : undefined}
                   />
@@ -263,6 +236,15 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                   </p>
                 )}
 
+                {/*
+                  La acción principal es la de la cuenta: entrar con correo.
+
+                  El azul de Discord estuvo arriba, del tamaño de un botón
+                  principal, y tapaba el formulario: la gente leía «entra» y
+                  acababa en una cuenta de Discord. Se baja abajo, separado por
+                  el «o», y se ofrece ya con la cuenta hecha —es un atajo para
+                  no escribir la contraseña, no la única puerta—.
+                */}
                 <button
                   type="button"
                   onClick={() => void submit()}
@@ -292,15 +274,49 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                     </button>
                   )}
                 </div>
+
+                <div className="flex items-center gap-3 mt-5 mb-4">
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-[11px] text-(--app-text)/40 uppercase tracking-wider">
+                    o
+                  </span>
+                  <div className="flex-1 h-px bg-white/10" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void provider()}
+                  className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#5865F2]/15 border border-[#5865F2]/35 text-white text-sm font-semibold hover:bg-[#5865F2]/25 hover:border-[#5865F2]/55 active:scale-[0.99] transition-all disabled:opacity-60 disabled:pointer-events-none"
+                >
+                  <DiscordGlyph className="w-4.5 h-4.5" />
+                  Continuar con Discord
+                </button>
+                {/*
+                  Qué trae y qué no trae Discord.
+
+                  Se preguntó por esto tal cual: «¿no trajo nada de mi Discord?».
+                  Con el permiso `identify` solo llegan tu nombre y tu foto; los
+                  mensajes y los servidores de Discord no los da la API sin
+                  permisos de bot que aquí no existen. Decirlo antes es mejor que
+                  dejar que se espere una importación que no va a ocurrir.
+                */}
+                <p className="mt-2.5 text-[11px] text-(--app-text)/45 leading-relaxed text-center">
+                  Entra con tu cuenta de Discord y traemos tu nombre, tu @ y tu foto. Eso es lo
+                  único que llega: tus servidores, tus canales y tus mensajes de Discord{' '}
+                  <strong className="font-semibold text-(--app-text)/60">no</strong> se pueden
+                  importar y se quedan donde están.
+                </p>
               </>
             )}
           </div>
 
           <p className="mt-5 text-center text-[11px] text-(--app-text)/40 leading-relaxed px-2">
-            Al crear cuenta aceptas convivir sin acoso ni estafas. RYVAK es para mayores de
-            13 años: si declaras menos, no se crea la cuenta. Si declaras entre 13 y 17, tu
-            perfil queda marcado como menor y <strong className="font-semibold">nadie puede
-            enviarte mensajes directos</strong>, ni siquiera desde la app.
+            Al crear cuenta aceptas convivir sin acoso ni estafas. RYVAK es para mayores de 13 años:
+            si declaras menos, no se crea la cuenta. Si declaras entre 13 y 17, tu perfil queda
+            marcado como menor y{' '}
+            <strong className="font-semibold">nadie puede enviarte mensajes directos</strong>, ni
+            siquiera desde la app.
           </p>
         </div>
       </main>
@@ -311,7 +327,14 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 /** Flecha de vuelta. Inline para no arrastrar un icono entero por esto. */
 function ArrowLeftIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4" aria-hidden>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      className="w-4 h-4"
+      aria-hidden
+    >
       <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -334,6 +357,8 @@ interface FieldProps {
   type?: string;
   autoComplete?: string;
   onEnter?: () => void;
+  /** Solo en la contraseña: permite ver lo escrito y avisa si Bloq Mayús está activo. */
+  revealable?: boolean;
 }
 
 function Field({
@@ -344,27 +369,78 @@ function Field({
   type = 'text',
   autoComplete,
   onEnter,
+  revealable = false,
 }: FieldProps) {
+  const [shown, setShown] = useState(false);
+  const [caps, setCaps] = useState(false);
+  // El campo se asocia a su etiqueta por `htmlFor`, no envolviéndolo: el ojito
+  // es un botón y un botón dentro de un `<label>` arrastra el foco al input.
+  const id = useId();
+  // Solo se convierte en `text` si quien lo pide es una contraseña: así el
+  // ojito no puede "revelar" el correo ni el nick.
+  const secret = revealable && type === 'password';
+  const inputType = secret ? (shown ? 'text' : 'password') : type;
+
   return (
-    <label className="block">
-      <span className="block text-[11px] font-semibold uppercase tracking-wider text-(--app-text)/55 mb-1.5">
+    <div className="block">
+      <label
+        htmlFor={id}
+        className="block text-[11px] font-semibold uppercase tracking-wider text-(--app-text)/55 mb-1.5"
+      >
         {label}
-      </span>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          // Enter en el último campo envía: en móvil el teclado tapa el botón.
-          if (e.key === 'Enter' && onEnter) {
-            e.preventDefault();
-            onEnter();
-          }
-        }}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        className="w-full px-3 py-2.5 rounded-lg bg-[#0A0A0B] border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/70 focus:ring-1 focus:ring-[#7C3AED]/30 transition-colors"
-      />
-    </label>
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={inputType}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter en el último campo envía: en móvil el teclado tapa el botón.
+            if (e.key === 'Enter' && onEnter) {
+              e.preventDefault();
+              onEnter();
+            }
+            // El aviso de Bloq Mayús solo tiene sentido mientras se escribe a
+            // ciegas: en cuanto se revela la contraseña, sobra.
+            if (secret && !shown) setCaps(e.getModifierState?.('CapsLock') ?? false);
+          }}
+          // Al soltar la tecla también: si el aviso aparece al escribir, tiene
+          // que desaparecer al desactivar Bloq Mayús sin salir del campo.
+          onKeyUp={(e) => {
+            if (secret && !shown) setCaps(e.getModifierState?.('CapsLock') ?? false);
+          }}
+          onBlur={() => setCaps(false)}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          className={`w-full px-3 py-2.5 rounded-lg bg-[#0A0A0B] border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/70 focus:ring-1 focus:ring-[#7C3AED]/30 transition-colors ${
+            secret ? 'pr-11' : ''
+          }`}
+        />
+        {secret && (
+          <button
+            type="button"
+            onClick={() => setShown((v) => !v)}
+            // `aria-pressed` deja claro a un lector de pantalla que es un
+            // interruptor, no una acción de un solo tiro.
+            aria-pressed={shown}
+            aria-label={shown ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+            title={shown ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+            className="absolute inset-y-0 right-0 w-10 flex items-center justify-center rounded-r-lg text-(--app-text)/45 hover:text-(--app-text) transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7C3AED]/60"
+          >
+            {shown ? (
+              <EyeOff className="w-4 h-4" aria-hidden />
+            ) : (
+              <Eye className="w-4 h-4" aria-hidden />
+            )}
+          </button>
+        )}
+      </div>
+      {caps && (
+        <p className="mt-1.5 text-[11px] text-[#F5B324] leading-relaxed" role="status">
+          Bloq Mayús está activado.
+        </p>
+      )}
+    </div>
   );
 }

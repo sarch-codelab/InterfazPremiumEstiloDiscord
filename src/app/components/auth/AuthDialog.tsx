@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import {
   signInWithEmail,
   signInWithProvider,
@@ -134,9 +134,10 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
             <div className="mb-4 rounded-lg bg-[#F5B324]/10 border border-[#F5B324]/30 px-3 py-2.5">
               <p className="text-xs text-[#F5B324] font-medium mb-1">Modo local</p>
               <p className="text-xs text-(--app-text)/70 leading-relaxed">
-                Ahora mismo no hay servidor conectado, así que <strong>no hay cuentas ni contraseñas</strong>:
-                tu perfil vive solo en este navegador y todo lo demás funciona igual. Discord
-                se enciende en cuanto RYVAK tenga su propio backend, con el botón de abajo.
+                Ahora mismo no hay servidor conectado, así que{' '}
+                <strong>no hay cuentas ni contraseñas</strong>: tu perfil vive solo en este
+                navegador y todo lo demás funciona igual. Discord se enciende en cuanto RYVAK tenga
+                su propio backend, con el botón de abajo.
               </p>
             </div>
           )}
@@ -156,43 +157,24 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
             </div>
           ) : (
             <>
-              <div className="space-y-2 mb-4">
-                    {/* Discord es el unico proveedor social: es donde ya vive
-                        la comunidad gamer. Se respeta su azul de marca para
-                        que se reconozca como proveedor, no como accion propia.
-                        Google se retiro a proposito: menos botones, menos
-                        decision, y el publico objetivo no lo pide. */}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void provider('discord')}
-                      aria-describedby={!configured ? 'discord-sin-backend' : undefined}
-                      className={`w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold transition-all active:scale-[0.99] ${
-                        configured
-                          ? 'bg-[#5865F2] text-white hover:bg-[#4752C4]'
-                          : 'bg-[#5865F2]/25 text-white/45 cursor-not-allowed'
-                      }`}
-                    >
-                      <DiscordGlyph className="w-5 h-5" />
-                      Continuar con Discord
-                    </button>
-                    {!configured && (
-                      <p id="discord-sin-backend" className="text-[11px] text-(--app-text)/50 text-center leading-relaxed">
-                        Se activa cuando el servidor esté conectado.
-                      </p>
-                    )}
-                  </div>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="flex-1 h-px bg-white/10" />
-                <span className="text-[11px] text-(--app-text)/50 uppercase tracking-wider">o</span>
-                <div className="flex-1 h-px bg-white/10" />
-              </div>
-
               <div className="space-y-2.5">
                 {mode === 'signup' && (
                   <>
-                    <Field label="Nombre de jugador" value={name} onChange={setName} placeholder="TuNick" autoComplete="nickname" />
-                    <Field label="Edad" value={age} onChange={setAge} placeholder="Tu edad" type="number" autoComplete="off" />
+                    <Field
+                      label="Nombre de jugador"
+                      value={name}
+                      onChange={setName}
+                      placeholder="TuNick"
+                      autoComplete="nickname"
+                    />
+                    <Field
+                      label="Edad"
+                      value={age}
+                      onChange={setAge}
+                      placeholder="Tu edad"
+                      type="number"
+                      autoComplete="off"
+                    />
                   </>
                 )}
                 <Field
@@ -209,6 +191,7 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                   onChange={setPassword}
                   placeholder="Mínimo 6 caracteres"
                   type="password"
+                  revealable
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 />
               </div>
@@ -223,7 +206,9 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                 type="button"
                 onClick={() => {
                   if (!configured) {
-                    setError('Para crear una cuenta hace falta el servidor conectado. Por ahora el perfil es local.');
+                    setError(
+                      'Para crear una cuenta hace falta el servidor conectado. Por ahora el perfil es local.',
+                    );
                     return;
                   }
                   void submit();
@@ -237,20 +222,60 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                 {mode === 'signin' && (
-                  <button type="button" onClick={() => switchMode('signup')} className="text-[#9D6BFF] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className="text-[#9D6BFF] hover:underline"
+                  >
                     Crear cuenta
                   </button>
                 )}
                 {mode === 'signup' && (
-                  <button type="button" onClick={() => switchMode('signin')} className="text-(--app-text)/70 hover:text-(--app-text)">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="text-(--app-text)/70 hover:text-(--app-text)"
+                  >
                     Ya tengo cuenta
                   </button>
                 )}
               </div>
 
+              {/* Discord es el único proveedor social, y va abajo: el acceso
+                  que se ve primero es el de la cuenta. Azul de marca propio
+                  del proveedor para que se reconozca como tal, pero como
+                  atajo secundario, no como el botón que tapa el formulario. */}
+              <div className="flex items-center gap-3 mt-5 mb-4">
+                <div className="flex-1 h-px bg-white/10" />
+                <span className="text-[11px] text-(--app-text)/50 uppercase tracking-wider">o</span>
+                <div className="flex-1 h-px bg-white/10" />
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void provider('discord')}
+                aria-describedby={!configured ? 'discord-sin-backend' : undefined}
+                className={`w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-[0.99] ${
+                  configured
+                    ? 'bg-[#5865F2]/15 border-[#5865F2]/35 text-white hover:bg-[#5865F2]/25 hover:border-[#5865F2]/55'
+                    : 'bg-[#5865F2]/10 border-[#5865F2]/20 text-white/45 cursor-not-allowed'
+                }`}
+              >
+                <DiscordGlyph className="w-4.5 h-4.5" />
+                Continuar con Discord
+              </button>
+              {!configured && (
+                <p
+                  id="discord-sin-backend"
+                  className="mt-2 text-[11px] text-(--app-text)/50 text-center leading-relaxed"
+                >
+                  Se activa cuando el servidor esté conectado.
+                </p>
+              )}
+
               <p className="mt-4 text-[11px] text-(--app-text)/50 leading-relaxed">
-                RYVAK es para mayores de 13 años. Si declaras entre 13 y 17, tu cuenta queda
-                como menor y no recibes mensajes directos de nadie.
+                RYVAK es para mayores de 13 años. Si declaras entre 13 y 17, tu cuenta queda como
+                menor y no recibes mensajes directos de nadie.
               </p>
             </>
           )}
@@ -276,22 +301,77 @@ interface FieldProps {
   placeholder?: string;
   type?: string;
   autoComplete?: string;
+  /** Solo en la contraseña: permite ver lo escrito y avisa si Bloq Mayús está activo. */
+  revealable?: boolean;
 }
 
-function Field({ label, value, onChange, placeholder, type = 'text', autoComplete }: FieldProps) {
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = 'text',
+  autoComplete,
+  revealable = false,
+}: FieldProps) {
+  const [shown, setShown] = useState(false);
+  const [caps, setCaps] = useState(false);
+  // El campo se asocia a su etiqueta por `htmlFor`: el ojito es un botón y un
+  // botón dentro de un `<label>` arrastra el foco al input.
+  const id = useId();
+  // El ojito solo existe sobre una contraseña real: nunca revela el correo.
+  const secret = revealable && type === 'password';
+  const inputType = secret ? (shown ? 'text' : 'password') : type;
+
   return (
-    <label className="block">
-      <span className="block text-[11px] font-semibold uppercase tracking-wider text-(--app-text)/60 mb-1">
+    <div className="block">
+      <label
+        htmlFor={id}
+        className="block text-[11px] font-semibold uppercase tracking-wider text-(--app-text)/60 mb-1"
+      >
         {label}
-      </span>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
-      />
-    </label>
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={inputType}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (secret && !shown) setCaps(e.getModifierState?.('CapsLock') ?? false);
+          }}
+          onKeyUp={(e) => {
+            if (secret && !shown) setCaps(e.getModifierState?.('CapsLock') ?? false);
+          }}
+          onBlur={() => setCaps(false)}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          className={`w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60 ${
+            secret ? 'pr-10' : ''
+          }`}
+        />
+        {secret && (
+          <button
+            type="button"
+            onClick={() => setShown((v) => !v)}
+            aria-pressed={shown}
+            aria-label={shown ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+            title={shown ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+            className="absolute inset-y-0 right-0 w-9 flex items-center justify-center rounded-r-lg text-(--app-text)/45 hover:text-(--app-text) transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7C3AED]/60"
+          >
+            {shown ? (
+              <EyeOff className="w-4 h-4" aria-hidden />
+            ) : (
+              <Eye className="w-4 h-4" aria-hidden />
+            )}
+          </button>
+        )}
+      </div>
+      {caps && (
+        <p className="mt-1 text-[11px] text-[#F5B324] leading-relaxed" role="status">
+          Bloq Mayús está activado.
+        </p>
+      )}
+    </div>
   );
 }
