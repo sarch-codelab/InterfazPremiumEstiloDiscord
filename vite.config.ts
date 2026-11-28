@@ -39,4 +39,19 @@ export default defineConfig({
 
   // File types to support raw imports. Never add .css, .tsx, or .ts files to this.
   assetsInclude: ['**/*.svg', '**/*.csv'],
+
+  build: {
+    rollupOptions: {
+      output: {
+        /**
+         * Un único chunk de JS. El SDK de Supabase se carga con import()
+         * diferido, y sin esta opción Rollup lo separa en su propio archivo:
+         * eso rompe el `preview.html` autónomo (no hay servidor que sirva
+         * "./module-XXX.js"). Con inlineDynamicImports todo viaja junto y el
+         * código sigue siendo perezoso en ejecución, solo no en descarga.
+         */
+        inlineDynamicImports: true,
+      },
+    },
+  },
 })

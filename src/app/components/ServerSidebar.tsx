@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Home, Plus } from 'lucide-react';
+import { Activity, Gamepad2, Home, Plus, Shield, Swords, Trophy } from 'lucide-react';
 import type { Server } from '../types';
 import { Modal } from './ui/Modal';
+
+export type RailSection = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
 
 interface ServerSidebarProps {
   servers: Server[];
@@ -9,39 +11,72 @@ interface ServerSidebarProps {
   activeView: 'home' | 'server';
   onHomeClick: () => void;
   onServerClick: (serverId: string) => void;
+  /** Sección de la capa gamer activa, si hay alguna. */
+  activeSection?: RailSection | null;
+  onSelectSection?: (section: RailSection) => void;
+  /** Contadores para mostrar actividad. */
+  lfgCount?: number;
+  unreadTotal?: number;
 }
 
+/**
+ * Barra de navegación principal.
+ *
+ * Inicio + secciones propias del producto + servidores. Las secciones van
+ * arriba y separadas a propósito: son la razón por la que alguien abre esta
+ * app en lugar de otra, no un ajuste escondido.
+ */
 export function ServerSidebar({
   servers,
   activeServerId,
   activeView,
   onHomeClick,
   onServerClick,
+  activeSection = null,
+  onSelectSection,
+  lfgCount = 0,
+  unreadTotal = 0,
 }: ServerSidebarProps) {
   const [railTooltip, setRailTooltip] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
+  const sections: { id: RailSection; label: string; icon: typeof Swords; color: string; badge?: number }[] = [
+    { id: 'lfg', label: 'Buscar grupo', icon: Swords, color: '#7C5CFF', badge: lfgCount },
+    { id: 'tournaments', label: 'Torneos', icon: Trophy, color: '#F0B232' },
+    { id: 'profile', label: 'Perfil de jugador', icon: Gamepad2, color: '#FF4655' },
+    { id: 'safety', label: 'Seguridad', icon: Shield, color: '#3BA55D' },
+    { id: 'perf', label: 'Rendimiento', icon: Activity, color: '#0AC8B9' },
+  ];
+
   return (
-    <nav aria-label="Servidores" className="w-[72px] bg-(--app-bg-1) flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full md:pb-16">
+    <nav
+      aria-label="Navegación principal"
+      className="w-[72px] bg-(--app-bg-1) flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16"
+    >
       {/* Inicio */}
       <div className="relative group">
         <button
           type="button"
           onClick={onHomeClick}
           aria-label="Inicio — Mensajes Directos"
-          aria-current={activeView === 'home' ? 'page' : undefined}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-            activeView === 'home'
+          aria-current={activeView === 'home' && !activeSection ? 'page' : undefined}
+          className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+            activeView === 'home' && !activeSection
               ? 'bg-[#5865F2] rounded-2xl shadow-[#5865F2]/50'
               : 'bg-(--app-bg-3) hover:bg-[#5865F2] hover:rounded-2xl'
           }`}
         >
           <Home className="w-6 h-6 text-white" aria-hidden />
+          {unreadTotal > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+              {unreadTotal > 9 ? '9+' : unreadTotal}
+            </span>
+          )}
         </button>
         <span
           aria-hidden
           className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
-            activeView === 'home' ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
+            activeView === 'home' && !activeSection ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
           }`}
         />
         <Tooltip text="Inicio" />
@@ -49,9 +84,57 @@ export function ServerSidebar({
 
       <div className="w-8 h-[2px] bg-white/10 rounded-full my-1" aria-hidden />
 
+      {/* Secciones del producto */}
+      {sections.map((section) => {
+        const Icon = section.icon;
+        const active = activeSection === section.id;
+        return (
+          <div key={section.id} className="relative group">
+            <button
+              type="button"
+              onClick={() => onSelectSection?.(section.id)}
+              onMouseEnter={() => setRailTooltip(section.id)}
+              onMouseLeave={() => setRailTooltip(null)}
+              onFocus={() => setRailTooltip(section.id)}
+              onBlur={() => setRailTooltip(null)}
+              aria-label={section.label}
+              aria-current={active ? 'page' : undefined}
+              className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                active ? 'rounded-2xl' : 'bg-(--app-bg-3) hover:rounded-2xl'
+              }`}
+              style={
+                active
+                  ? { backgroundColor: section.color, boxShadow: `0 8px 20px -8px ${section.color}` }
+                  : undefined
+              }
+            >
+              <Icon
+                className="w-[22px] h-[22px] transition-colors"
+                style={{ color: active ? '#0b0b0b' : section.color }}
+                aria-hidden
+              />
+              {section.badge !== undefined && section.badge > 0 && !active && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+                  {section.badge > 9 ? '9+' : section.badge}
+                </span>
+              )}
+            </button>
+            <span
+              aria-hidden
+              className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
+                active ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
+              }`}
+            />
+            <Tooltip text={section.label} visible={railTooltip === section.id} />
+          </div>
+        );
+      })}
+
+      <div className="w-8 h-[2px] bg-white/10 rounded-full my-1" aria-hidden />
+
       {/* Servidores */}
       {servers.map((server) => {
-        const active = activeView === 'server' && activeServerId === server.id;
+        const active = activeView === 'server' && activeServerId === server.id && !activeSection;
         return (
           <div key={server.id} className="relative group">
             <button

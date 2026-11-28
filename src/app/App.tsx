@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Search, Settings as SettingsIcon, Users, X } from 'lucide-react';
 import { actions, useAppState, unreadCount } from './store/store';
-import { navigate, useRoute } from './store/router';
+import { navigate, routeSection, useRoute } from './store/router';
+import { useSocialState } from './store/social';
+import { initPerf } from './lib/perf';
+import { currentSession, onAuthChange, type RemoteUser } from './lib/backend';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { ChannelView } from './components/ChannelView';
@@ -13,6 +16,12 @@ import { UserPanel } from './components/UserPanel';
 import { MusicPlayer } from './components/MusicPlayer';
 import { SettingsOverlay } from './components/SettingsOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
+import { LfgView } from './components/lfg/LfgView';
+import { TournamentsView } from './components/tournaments/TournamentsView';
+import { GamerProfileView } from './components/profile/GamerProfileView';
+import { SafetyView } from './components/safety/SafetyView';
+import { PerformanceView } from './components/perf/PerformanceView';
+import { AuthDialog } from './components/auth/AuthDialog';
 import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
 import { safeGetItem } from './store/store';
@@ -21,9 +30,16 @@ const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 380;
 const SIDEBAR_KEY = 'app-sidebar-width';
 
+// Se inicializa antes del primer render para no provocar un parpadeo de
+// estilos: data-perf debe estar en <html> desde el principio.
+initPerf();
+
 export default function App() {
   const state = useAppState();
+  const social = useSocialState();
   const route = useRoute();
+
+  const section = routeSection(route);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -35,12 +51,33 @@ export default function App() {
   });
   const [dragging, setDragging] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [account, setAccount] = useState<RemoteUser | null>(null);
 
   /* ----------------------------- tema ----------------------------------- */
   useEffect(() => {
     document.body.setAttribute('data-theme', state.theme);
     document.documentElement.style.colorScheme = 'dark';
   }, [state.theme]);
+
+  /* ----------------------------- sesión --------------------------------- */
+  useEffect(() => {
+    let alive = true;
+    void currentSession().then((user) => {
+      if (alive) setAccount(user);
+    });
+    let cleanup: (() => void) | undefined;
+    void onAuthChange((user) => {
+      if (alive) setAccount(user);
+    }).then((fn) => {
+      if (alive) cleanup = fn;
+      else fn();
+    });
+    return () => {
+      alive = false;
+      cleanup?.();
+    };
+  }, []);
 
   /* -------------------------- responsive -------------------------------- */
   useEffect(() => {
@@ -166,9 +203,10 @@ export default function App() {
   };
   const goDm = (conversationId: string) => navigate({ name: 'dm', conversationId });
 
-  const inHome = route.name === 'home' || route.name === 'dm' || route.name === 'notFound';
+  const isSection = route.name === 'section';
+  const inHome = route.name === 'home' || route.name === 'dm' || route.name === 'notFound' || isSection;
   const sidebarOpenOnMobile = isMobile;
-  const showHomeSidebar = inHome && !(isMobile && resolvedDm);
+  const showHomeSidebar = inHome && !isSection && !(isMobile && resolvedDm);
   const showChannelSidebar = !inHome && !(isMobile && resolvedChannel);
 
   const mainContent = () => {
@@ -200,6 +238,26 @@ export default function App() {
           membersOpen={membersOpen}
         />
       );
+    }
+
+    if (section === 'lfg') {
+      return <LfgView me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C5CFF' }} />;
+    }
+
+    if (section === 'tournaments') {
+      return <TournamentsView />;
+    }
+
+    if (section === 'profile') {
+      return <GamerProfileView name={state.profile.name} />;
+    }
+
+    if (section === 'safety') {
+      return <SafetyView />;
+    }
+
+    if (section === 'perf') {
+      return <PerformanceView />;
     }
 
     if (route.name === 'notFound') {
@@ -251,9 +309,13 @@ export default function App() {
           <ServerSidebar
             servers={state.servers}
             activeServerId={activeServer?.id ?? ''}
-            activeView={inHome ? 'home' : 'server'}
+            activeView={inHome && !isSection ? 'home' : isSection ? 'home' : 'server'}
             onHomeClick={goHome}
             onServerClick={goServer}
+            activeSection={section}
+            onSelectSection={(s) => navigate({ name: 'section', section: s })}
+            lfgCount={social.posts.filter((p) => p.status === 'open').length}
+            unreadTotal={Object.values(unreadMap).reduce((a, b) => a + b, 0)}
           />
         )}
 
@@ -315,7 +377,7 @@ export default function App() {
         </main>
 
         {/* Miembros */}
-        {!inHome && (
+        {route.name === 'channel' && (
           <div
             className={`${
               membersOpen ? 'translate-x-0' : 'translate-x-full'
@@ -348,10 +410,15 @@ export default function App() {
             <Menu className="w-5 h-5" aria-hidden />
           </IconButton>
           <span className="text-xs text-(--app-text)/60 truncate">
-            {resolvedDm?.user.name ?? (resolvedChannel ? `#${resolvedChannel.channel.name}` : 'Inicio')}
+            {resolvedDm?.user.name ??
+              (resolvedChannel
+                ? `#${resolvedChannel.channel.name}`
+                : { lfg: 'Buscar grupo', tournaments: 'Torneos', profile: 'Perfil', safety: 'Seguridad', perf: 'Rendimiento' }[
+                    section ?? 'lfg'
+                  ] ?? 'Inicio')}
           </span>
           <div className="flex items-center gap-1">
-            {!inHome && (
+            {route.name === 'channel' && (
               <IconButton label="Lista de miembros" active={membersOpen} onClick={() => setMembersOpen((v) => !v)}>
                 <Users className="w-5 h-5" aria-hidden />
               </IconButton>
@@ -368,7 +435,18 @@ export default function App() {
 
       {musicVisible && <MusicPlayer />}
 
-      <SettingsOverlay isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsOverlay
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        account={account}
+        onOpenAuth={() => {
+          setSettingsOpen(false);
+          setAuthOpen(true);
+        }}
+      />
+      {authOpen && (
+        <AuthDialog onClose={() => setAuthOpen(false)} onAuthenticated={(u) => setAccount(u)} />
+      )}
       {booting && <LoadingScreen />}
     </div>
   );

@@ -18,11 +18,23 @@ const assetsDir = join(dist, 'assets');
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
 const files = readdirSync(assetsDir);
 
-const jsFile = files.find((f) => f.endsWith('.js'));
-const cssFile = files.find((f) => f.endsWith('.css'));
-if (!jsFile || !cssFile) {
-  throw new Error('No se encontraron los assets del build. Ejecuta antes: npx vite build');
+/**
+ * Se toman las rutas que el HTML declara, NO el primer .js del directorio:
+ * con imports dinámicos (el SDK de Supabase) hay varios chunks y elegir el
+ * primero incrusta un trozo suelto en lugar del punto de entrada.
+ */
+function entryAsset(pattern, label) {
+  const match = html.match(pattern);
+  if (!match) throw new Error(`No se encontró el ${label} en dist/index.html`);
+  const name = match[1].split('/').pop();
+  if (!name || !files.includes(name)) {
+    throw new Error(`El ${label} declarado en index.html no existe en dist/assets`);
+  }
+  return name;
 }
+
+const jsFile = entryAsset(/<script[^>]*src="([^"]+)"[^>]*>/, 'script de entrada');
+const cssFile = entryAsset(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/, 'stylesheet');
 
 let js = readFileSync(join(assetsDir, jsFile), 'utf8');
 let css = readFileSync(join(assetsDir, cssFile), 'utf8');
@@ -42,7 +54,7 @@ for (const name of imageFiles) {
   inlinedBytes += statSync(join(assetsDir, name)).size;
 
   // Vite emite la ruta del asset de dos formas: con base "/" y relativa.
-  const variants = [`/assets/${name}`, `assets/${name}`, `./assets/${name}`];
+  const variants = [`/assets/${name}`, `./assets/${name}`, `assets/${name}`];
   let replaced = false;
   for (const v of variants) {
     if (js.includes(v)) {
@@ -100,6 +112,9 @@ let out = html
   .replace('</body>', () => `  ${scriptTag}\n  </body>`);
 
 if (!out.includes(scriptTag)) throw new Error('No se pudo inlinear el JS en el HTML');
+if (/src="\/assets\//.test(out) || /href="\/assets\//.test(out)) {
+  throw new Error('Quedaron referencias a /assets/ sin inlinear');
+}
 if (!out.includes(styleTag)) throw new Error('No se pudo inlinear el CSS en el HTML');
 
 writeFileSync(join(root, 'preview.html'), out, 'utf8');

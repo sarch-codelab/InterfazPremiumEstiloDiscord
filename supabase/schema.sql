@@ -1,0 +1,452 @@
+-- ===========================================================================
+-- Nexo Gaming — esquema completo
+-- ---------------------------------------------------------------------------
+-- Pégalo entero en Supabase → SQL Editor → New query → Run.
+-- Es idempotente: puedes ejecutarlo varias veces sin romper nada.
+-- Crea tablas con prefijo `nx_` para no chocar con nada existente.
+-- ===========================================================================
+
+create extension if not exists "pgcrypto";
+
+-- ---------------------------------------------------------------------------
+-- 1. PERFILES (extiende auth.users sin tocarlo)
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_profiles (
+  id           uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'Jugador',
+  handle       text not null unique,
+  avatar_url   text,
+  accent       text not null default '#7C5CFF',
+  -- Seguridad para menores: 0 = no declarado, 1 = menor, 2 = adulto
+  age_bracket  smallint not null default 0 check (age_bracket in (0, 1, 2)),
+  dm_policy    text not null default 'friends' check (dm_policy in ('everyone', 'friends', 'nobody')),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+comment on column public.nx_profiles.dm_policy is
+  'Control de DMs. Un menor con "nobody" no recibe mensajes de nadie fuera de sus servidores.';
+
+-- ---------------------------------------------------------------------------
+-- 2. ESPACIOS (servidores) y CANALES
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_spaces (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  slug        text not null unique,
+  icon        text not null default 'N',
+  accent      text not null default '#7C5CFF',
+  game        text,
+  is_public   boolean not null default true,
+  min_age     smallint not null default 0,
+  owner_id    uuid not null references auth.users(id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.nx_channels (
+  id          uuid primary key default gen_random_uuid(),
+  space_id    uuid not null references public.nx_spaces(id) on delete cascade,
+  name        text not null,
+  kind        text not null default 'text' check (kind in ('text', 'voice', 'lfg', 'clips')),
+  position    int not null default 0,
+  topic       text,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.nx_members (
+  space_id   uuid not null references public.nx_spaces(id) on delete cascade,
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  role       text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  joined_at  timestamptz not null default now(),
+  primary key (space_id, user_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- 3. MENSAJES
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_messages (
+  id              uuid primary key default gen_random_uuid(),
+  -- channel_id (uuid) o dm id (text). Se guarda como texto para admitir ambos.
+  conversation_id text not null,
+  space_id        uuid references public.nx_spaces(id) on delete cascade,
+  author_id       uuid not null references auth.users(id) on delete cascade,
+  author_name     text not null default 'Jugador',
+  content         text not null check (char_length(content) between 1 and 4000),
+  -- Id del cliente para reconciliar el mensaje optimista y evitar duplicados.
+  client_id       text,
+  edited_at       timestamptz,
+  created_at      timestamptz not null default now(),
+  unique (author_id, client_id)
+);
+
+-- El índice que sostiene el scroll infinito y el realtime.
+create index if not exists nx_messages_conv_idx
+  on public.nx_messages (conversation_id, created_at desc);
+
+create table if not exists public.nx_reactions (
+  message_id  uuid not null references public.nx_messages(id) on delete cascade,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  emoji       text not null check (char_length(emoji) <= 16),
+  created_at  timestamptz not null default now(),
+  primary key (message_id, user_id, emoji)
+);
+
+-- ---------------------------------------------------------------------------
+-- 4. LFG — búsqueda de grupo (el gancho del producto)
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_lfg_posts (
+  id           uuid primary key default gen_random_uuid(),
+  author_id    uuid not null references auth.users(id) on delete cascade,
+  space_id     uuid references public.nx_spaces(id) on delete set null,
+  game         text not null,
+  -- Región para jugar sin lag: 'latam', 'na', 'eu', 'asia'
+  region       text not null default 'latam',
+  rank         text,
+  roles_needed text[] not null default '{}',
+  slots        smallint not null default 1 check (slots between 1 and 20),
+  filled       smallint not null default 0,
+  note         text,
+  -- Ventana de juego
+  starts_at    timestamptz not null default now(),
+  expires_at   timestamptz not null default now() + interval '2 hours',
+  status       text not null default 'open' check (status in ('open', 'full', 'closed')),
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists nx_lfg_open_idx
+  on public.nx_lfg_posts (status, game, region, starts_at);
+
+create table if not exists public.nx_lfg_members (
+  post_id   uuid not null references public.nx_lfg_posts(id) on delete cascade,
+  user_id   uuid not null references auth.users(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- 5. TORNEOS Y SCRIMS
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_tournaments (
+  id          uuid primary key default gen_random_uuid(),
+  space_id    uuid references public.nx_spaces(id) on delete cascade,
+  name        text not null,
+  game        text not null,
+  format      text not null default 'single_elim' check (format in ('single_elim', 'double_elim', 'round_robin')),
+  team_size   smallint not null default 5,
+  max_teams   smallint not null default 8,
+  starts_at   timestamptz,
+  status      text not null default 'draft' check (status in ('draft', 'open', 'running', 'finished')),
+  created_by  uuid not null references auth.users(id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.nx_teams (
+  id            uuid primary key default gen_random_uuid(),
+  tournament_id uuid not null references public.nx_tournaments(id) on delete cascade,
+  name          text not null,
+  seed          smallint,
+  captain_id    uuid references auth.users(id) on delete set null,
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists public.nx_matches (
+  id            uuid primary key default gen_random_uuid(),
+  tournament_id uuid not null references public.nx_tournaments(id) on delete cascade,
+  round         smallint not null default 1,
+  slot          smallint not null default 1,
+  team_a        uuid references public.nx_teams(id) on delete set null,
+  team_b        uuid references public.nx_teams(id) on delete set null,
+  score_a       smallint,
+  score_b       smallint,
+  scheduled_at  timestamptz,
+  status        text not null default 'pending' check (status in ('pending', 'live', 'done')),
+  created_at    timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- 6. SEGURIDAD — moderación y reputación
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_reports (
+  id           uuid primary key default gen_random_uuid(),
+  reporter_id  uuid not null references auth.users(id) on delete cascade,
+  target_user  uuid not null references auth.users(id) on delete cascade,
+  message_id   uuid references public.nx_messages(id) on delete set null,
+  reason       text not null check (reason in ('harassment', 'spam', 'scam', 'csam', 'other')),
+  details      text,
+  status       text not null default 'open' check (status in ('open', 'reviewing', 'actioned', 'dismissed')),
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.nx_blocked_links (
+  domain     text primary key,
+  reason     text not null default 'phishing',
+  created_at timestamptz not null default now()
+);
+
+-- Dominios de estafa típicos en gaming (se amplía desde el panel de admin).
+insert into public.nx_blocked_links (domain, reason) values
+  ('discord-nitro.gift', 'phishing'),
+  ('steamcommunity-gift.com', 'phishing'),
+  ('free-robux.net', 'scam'),
+  ('csgo-skins-drop.com', 'scam')
+on conflict (domain) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 7. RLS — la seguridad real. Sin esto, cualquiera lee todo.
+-- ---------------------------------------------------------------------------
+alter table public.nx_profiles      enable row level security;
+alter table public.nx_spaces        enable row level security;
+alter table public.nx_channels      enable row level security;
+alter table public.nx_members       enable row level security;
+alter table public.nx_messages      enable row level security;
+alter table public.nx_reactions     enable row level security;
+alter table public.nx_lfg_posts     enable row level security;
+alter table public.nx_lfg_members   enable row level security;
+alter table public.nx_tournaments   enable row level security;
+alter table public.nx_teams         enable row level security;
+alter table public.nx_matches       enable row level security;
+alter table public.nx_reports       enable row level security;
+alter table public.nx_blocked_links enable row level security;
+
+-- Perfiles: todos leen lo público, cada uno edita solo el suyo.
+drop policy if exists nx_profiles_read on public.nx_profiles;
+create policy nx_profiles_read on public.nx_profiles
+  for select using (true);
+
+drop policy if exists nx_profiles_write on public.nx_profiles;
+create policy nx_profiles_write on public.nx_profiles
+  for update using (auth.uid() = id) with check (auth.uid() = id);
+
+drop policy if exists nx_profiles_insert on public.nx_profiles;
+create policy nx_profiles_insert on public.nx_profiles
+  for insert with check (auth.uid() = id);
+
+-- Espacios: los públicos se descubren, los privados solo los ve el equipo.
+drop policy if exists nx_spaces_read on public.nx_spaces;
+create policy nx_spaces_read on public.nx_spaces
+  for select using (
+    is_public
+    or owner_id = auth.uid()
+    or exists (select 1 from public.nx_members m where m.space_id = id and m.user_id = auth.uid())
+  );
+
+drop policy if exists nx_spaces_write on public.nx_spaces;
+create policy nx_spaces_write on public.nx_spaces
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- Canales: se leen si el espacio es visible.
+drop policy if exists nx_channels_read on public.nx_channels;
+create policy nx_channels_read on public.nx_channels
+  for select using (
+    exists (
+      select 1 from public.nx_spaces s
+      where s.id = space_id
+        and (
+          s.is_public
+          or s.owner_id = auth.uid()
+          or exists (select 1 from public.nx_members m where m.space_id = s.id and m.user_id = auth.uid())
+        )
+    )
+  );
+
+drop policy if exists nx_channels_write on public.nx_channels;
+create policy nx_channels_write on public.nx_channels
+  for all using (
+    exists (select 1 from public.nx_spaces s where s.id = space_id and s.owner_id = auth.uid())
+  );
+
+-- Miembros: cada uno se ve a sí mismo; dueño y admins ven a todos.
+drop policy if exists nx_members_read on public.nx_members;
+create policy nx_members_read on public.nx_members
+  for select using (
+    user_id = auth.uid()
+    or exists (select 1 from public.nx_spaces s where s.id = space_id and s.owner_id = auth.uid())
+  );
+
+drop policy if exists nx_members_self_insert on public.nx_members;
+create policy nx_members_self_insert on public.nx_members
+  for insert with check (user_id = auth.uid());
+
+drop policy if exists nx_members_self_delete on public.nx_members;
+create policy nx_members_self_delete on public.nx_members
+  for delete using (user_id = auth.uid());
+
+-- Mensajes: leer si perteneces al espacio o el canal es público.
+drop policy if exists nx_messages_read on public.nx_messages;
+create policy nx_messages_read on public.nx_messages
+  for select using (
+    space_id is null
+    or exists (
+      select 1 from public.nx_spaces s
+      where s.id = space_id
+        and (
+          s.is_public
+          or s.owner_id = auth.uid()
+          or exists (select 1 from public.nx_members m where m.space_id = s.id and m.user_id = auth.uid())
+        )
+    )
+  );
+
+drop policy if exists nx_messages_insert on public.nx_messages;
+create policy nx_messages_insert on public.nx_messages
+  for insert with check (author_id = auth.uid());
+
+drop policy if exists nx_messages_update on public.nx_messages;
+create policy nx_messages_update on public.nx_messages
+  for update using (author_id = auth.uid()) with check (author_id = auth.uid());
+
+drop policy if exists nx_messages_delete on public.nx_messages;
+create policy nx_messages_delete on public.nx_messages
+  for delete using (author_id = auth.uid());
+
+-- Reacciones: visibles para quien vea el mensaje, propias para escribir.
+drop policy if exists nx_reactions_read on public.nx_reactions;
+create policy nx_reactions_read on public.nx_reactions
+  for select using (true);
+
+drop policy if exists nx_reactions_write on public.nx_reactions;
+create policy nx_reactions_write on public.nx_reactions
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- LFG: público para leer, propio para gestionar.
+drop policy if exists nx_lfg_read on public.nx_lfg_posts;
+create policy nx_lfg_read on public.nx_lfg_posts for select using (true);
+
+drop policy if exists nx_lfg_write on public.nx_lfg_posts;
+create policy nx_lfg_write on public.nx_lfg_posts
+  for all using (author_id = auth.uid()) with check (author_id = auth.uid());
+
+drop policy if exists nx_lfg_members_read on public.nx_lfg_members;
+create policy nx_lfg_members_read on public.nx_lfg_members for select using (true);
+
+drop policy if exists nx_lfg_members_write on public.nx_lfg_members;
+create policy nx_lfg_members_write on public.nx_lfg_members
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Torneos: lectura pública; escritura solo del creador.
+drop policy if exists nx_tournaments_read on public.nx_tournaments;
+create policy nx_tournaments_read on public.nx_tournaments for select using (true);
+
+drop policy if exists nx_tournaments_write on public.nx_tournaments;
+create policy nx_tournaments_write on public.nx_tournaments
+  for all using (created_by = auth.uid()) with check (created_by = auth.uid());
+
+drop policy if exists nx_teams_read on public.nx_teams;
+create policy nx_teams_read on public.nx_teams for select using (true);
+
+drop policy if exists nx_matches_read on public.nx_matches;
+create policy nx_matches_read on public.nx_matches for select using (true);
+
+-- Reportes: cualquiera reporta, solo los suyos se leen.
+drop policy if exists nx_reports_insert on public.nx_reports;
+create policy nx_reports_insert on public.nx_reports
+  for insert with check (reporter_id = auth.uid());
+
+drop policy if exists nx_reports_read on public.nx_reports;
+create policy nx_reports_read on public.nx_reports
+  for select using (reporter_id = auth.uid());
+
+-- Lista de dominios bloqueados: lectura pública (el cliente la usa para avisar).
+drop policy if exists nx_blocked_links_read on public.nx_blocked_links;
+create policy nx_blocked_links_read on public.nx_blocked_links for select using (true);
+
+-- ---------------------------------------------------------------------------
+-- 8. TRIGGERS
+-- ---------------------------------------------------------------------------
+-- Perfil automático al registrarse.
+create or replace function public.nx_handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  base_handle text;
+  final_handle text;
+  suffix int := 0;
+begin
+  base_handle := lower(regexp_replace(
+    coalesce(new.raw_user_meta_data->>'handle', split_part(new.email, '@', 1), 'jugador'),
+    '[^a-z0-9._-]', '', 'g'
+  ));
+  if base_handle = '' then base_handle := 'jugador'; end if;
+  final_handle := base_handle;
+  while exists (select 1 from public.nx_profiles where handle = final_handle) loop
+    suffix := suffix + 1;
+    final_handle := base_handle || suffix::text;
+  end loop;
+
+  insert into public.nx_profiles (id, display_name, handle, avatar_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'display_name', new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1), 'Jugador'),
+    final_handle,
+    new.raw_user_meta_data->>'avatar_url'
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists nx_on_auth_user_created on auth.users;
+create trigger nx_on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.nx_handle_new_user();
+
+-- updated_at automático.
+create or replace function public.nx_touch_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists nx_profiles_touch on public.nx_profiles;
+create trigger nx_profiles_touch
+  before update on public.nx_profiles
+  for each row execute function public.nx_touch_updated_at();
+
+-- Cupos de LFG: al unirse se suma, al salir se resta.
+create or replace function public.nx_lfg_join_sync()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.nx_lfg_posts
+      set filled = filled + 1,
+          status = case when filled + 1 >= slots then 'full' else status end
+      where id = new.post_id;
+    return new;
+  elsif tg_op = 'DELETE' then
+    update public.nx_lfg_posts
+      set filled = greatest(filled - 1, 0),
+          status = case when status = 'full' then 'open' else status end
+      where id = old.post_id;
+    return old;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists nx_lfg_join on public.nx_lfg_members;
+create trigger nx_lfg_join
+  after insert or delete on public.nx_lfg_members
+  for each row execute function public.nx_lfg_join_sync();
+
+-- ---------------------------------------------------------------------------
+-- 9. REALTIME
+-- ---------------------------------------------------------------------------
+alter publication supabase_realtime add table public.nx_messages;
+alter publication supabase_realtime add table public.nx_lfg_posts;
+alter publication supabase_realtime add table public.nx_matches;
+
+-- ---------------------------------------------------------------------------
+-- 10. DATOS DE EJEMPLO (opcional: borra este bloque si no lo quieres)
+-- ---------------------------------------------------------------------------
+-- Requiere que exista al menos un usuario. Ejecútalo después de registrarte:
+--
+-- insert into public.nx_spaces (name, slug, icon, accent, game, owner_id)
+-- select 'Valorant LATAM', 'valorant-latam', 'V', '#FF4655', 'Valorant', id
+-- from public.nx_profiles limit 1;
+-- ===========================================================================

@@ -1,10 +1,37 @@
-# Interfaz Premium Estilo Discord
+# Nexo — chat para gamers, sin lo que sobra
 
-Demo funcional de una interfaz de chat estilo Discord: navegación por servidores y canales,
-mensajes directos, reacciones, edición y borrado, temas, reproductor de audio y persistencia local.
+Chat de comunidades con **búsqueda de grupo, torneos con bracket, seguridad para menores y
+modo de rendimiento medible**. Funciona sin backend y se conecta a Supabase cuando quieras.
 
 > Nace del diseño de [Figma Make](https://www.figma.com/design/3KA4tKZkmM45YBzuaPg6rt/Interfaz-premium-estilo-Discord),
 > reescrito para que **todo lo que se ve funcione de verdad**.
+>
+> El análisis de mercado que justifica estas funciones está en [ESTRATEGIA-GAMER.md](./ESTRATEGIA-GAMER.md).
+
+## 🎮 La capa gamer
+
+| Función | Qué resuelve |
+|---|---|
+| **Buscar grupo (LFG)** | Matchmaking por juego, región, rango, roles y horario. Lo que hoy se hace en un canal lleno de mensajes que nadie lee |
+| **Torneos con bracket** | Inscripción de equipos, eliminación directa, registro de resultados y avance automático. Sin bots ni hojas de cálculo |
+| **Perfil de jugador** | Juego, rango, roles, región y horario. Alimenta el orden de LFG |
+| **Seguridad** | DMs solo de amigos por defecto, modo menor, aviso de enlaces de estafa, reportes y lista de dominios bloqueados |
+| **Rendimiento** | Modo liviano automático según tu hardware, medición de FPS y de memoria, y un panel que lo demuestra |
+
+## ⚡ Rendimiento
+
+La queja número uno contra las apps de chat es el consumo. Aquí está atacado en tres capas:
+
+1. **Modo liviano** (`data-perf="max"`): apaga `backdrop-filter`, animaciones, sombras y capas
+   decorativas con una sola regla CSS. Sin re-renderizar React.
+2. **Detección automática**: pocos núcleos, poca memoria, ahorro de datos o
+   `prefers-reduced-motion` activan el modo liviano solos.
+3. **Presupuesto de render**: en modo liviano se pintan menos mensajes por página y las
+   listas largas quedan aisladas con `contain: layout style paint`.
+
+El SDK de Supabase **no** entra en el bundle si no lo usas: se carga con `import()` diferido.
+
+Mídelo tú mismo en `#/rendimiento`.
 
 ## ✨ Qué funciona
 
@@ -23,15 +50,45 @@ mensajes directos, reacciones, edición y borrado, temas, reproductor de audio y
 | Persistencia | ✅ `localStorage` con versionado |
 | Atajos de teclado | ✅ `Ctrl+K`, `Ctrl+,`, `Esc` |
 | Accesibilidad | ✅ Foco visible, roles, `aria-*`, menús por teclado |
+| Rutas de producto | ✅ `#/lfg`, `#/torneos`, `#/perfil`, `#/seguridad`, `#/rendimiento` |
 
 ### Lo que **no** hace (y por qué)
 
-- **Tiempo real multiusuario**: no hay backend. Los datos viven en tu navegador.
-- **Voz y vídeo**: requiere WebRTC y un servidor de señalización.
-- **Subida de archivos en el chat**: necesita almacenamiento remoto.
-- **Notificaciones push**: requieren Push API y backend.
+- **Voz y vídeo**: requiere WebRTC y un servidor de señalización (SFU). Es la siguiente pieza.
+- **Subida de archivos**: necesita almacenamiento remoto (Supabase Storage lo cubre).
+- **Notificaciones push**: requieren Push API y una función en el servidor.
 
-Estas funciones tienen sus botones marcados como no disponibles, no "muertos".
+## 🔌 Conectar el backend (opcional)
+
+Sin configurar nada, todo funciona en local. Para activar cuentas y tiempo real:
+
+```bash
+cp .env.example .env
+# rellena VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY
+npm run dev
+```
+
+1. Crea un proyecto nuevo en [supabase.com](https://supabase.com) — **no** reutilices la base
+   de otro producto: este esquema crea sus propias tablas `nx_*`.
+2. Abre **SQL Editor** y ejecuta el contenido de [`supabase/schema.sql`](./supabase/schema.sql).
+   Es idempotente y crea tablas, RLS, triggers y realtime.
+3. En **Authentication → Providers** activa Email y, si quieres, Google y Discord.
+4. Copia la URL del proyecto y la llave `anon` al `.env`.
+5. Reinicia. En Ajustes → *Cuenta y Sync* verás "Conectado a Supabase".
+
+**Qué hace el esquema**
+
+- `nx_profiles`, `nx_spaces`, `nx_channels`, `nx_members`
+- `nx_messages` con índice para scroll infinito y `unique (author_id, client_id)`
+  para reconciliar el mensaje optimista sin duplicados
+- `nx_reactions`, `nx_lfg_posts`, `nx_lfg_members` (con trigger de cupos)
+- `nx_tournaments`, `nx_teams`, `nx_matches`
+- `nx_reports`, `nx_blocked_links`
+- **RLS en todas las tablas**: nadie lee lo que no le toca
+- Trigger que crea el perfil al registrarse, con handle único
+
+Sin backend, la app lo dice con claridad en Ajustes y en el diálogo de acceso: no finge
+tener una cuenta.
 
 ## 🚀 Empezar
 
@@ -59,16 +116,31 @@ src/
 ├── app/
 │   ├── App.tsx              # Composición, router y layout responsive
 │   ├── types.ts             # Modelo de datos
+├── supabase/
+│   └── schema.sql           # Tablas + RLS + triggers + realtime
 │   ├── store/
-│   │   ├── store.ts         # Estado global (useSyncExternalStore) + acciones
+│   │   ├── store.ts         # Estado del chat (useSyncExternalStore) + acciones
+│   │   ├── social.ts        # LFG, torneos, seguridad y analizador de enlaces
 │   │   ├── seed.ts          # Datos iniciales
 │   │   └── router.ts        # Router por hash
+│   ├── types/
+│   │   └── social.ts        # Juegos, LFG, torneos, seguridad
 │   ├── lib/
 │   │   ├── audio.ts         # Reproductor (HTMLAudioElement)
 │   │   ├── format.ts        # Fechas en español
-│   │   └── useHotkeys.ts    # Atajos de teclado
+│   │   ├── useHotkeys.ts    # Atajos de teclado
+│   │   ├── perf.ts          # Modo de rendimiento, FPS y memoria
+│   │   ├── supabaseClient.ts# Cliente diferido (opcional)
+│   │   └── backend.ts       # Auth, mensajes y realtime
 │   └── components/
 │       ├── chat/MessageList.tsx   # Corazón del chat (envío, edición, reacciones)
+│       ├── chat/LinkWarning.tsx   # Aviso de enlaces peligrosos
+│       ├── lfg/LfgView.tsx        # Búsqueda de grupo
+│       ├── tournaments/…          # Bracket y resultados
+│       ├── profile/…              # Perfil de jugador
+│       ├── safety/…               # Centro de seguridad
+│       ├── perf/…                 # Panel de rendimiento
+│       ├── auth/…                 # Diálogo de acceso
 │       ├── ChannelView.tsx / DmView.tsx
 │       ├── ChannelSidebar.tsx / ServerSidebar.tsx / HomeSidebar.tsx
 │       ├── MembersList.tsx / UserPanel.tsx / SettingsOverlay.tsx
@@ -82,6 +154,9 @@ src/
 - **Router por hash**: funciona incluso abriendo el archivo con `file://`.
 - **Temas con CSS custom properties**: cambiar de tema no re-renderiza nada.
 - **Validación de imágenes** antes de leerlas (tipo y 3 MB máximo).
+- **La app nunca depende del backend**: sin configuración arranca en local, y los errores de
+  red degradan a local en lugar de romper la interfaz.
+- **Un solo chunk de JS**: `inlineDynamicImports` mantiene `preview.html` realmente autónomo.
 
 ## ♿ Accesibilidad
 
