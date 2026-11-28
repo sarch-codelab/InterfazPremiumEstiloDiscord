@@ -49,15 +49,20 @@ Con malla, cada persona se conecta con todas las demás. El número de conexione
 | 6 | 15 | 5× | Empieza a sufrir |
 | 10 | 45 | 9× | Inaceptable |
 
-**Para 5+ personas hace falta un SFU** (Selective Forwarding Unit): LiveKit, mediasoup o Janus.
-El SFU recibe un solo flujo de cada persona y lo redistribuye. Las tablas `nx_voice_presence` y
-`nx_voice_signals` siguen valiendo para la sala; solo cambia por dónde va el audio.
+**Para 5+ personas hace falta un SFU** (Selective Forwarding Unit). RYVAK no depende de un
+servicio externo: el SFU está en este repositorio (`server/sfu.mjs`) y se activa solo.
+
+La malla se queda como modo por defecto porque no necesita servidor: es lo que permite que el
+micrófono y el medidor funcionen sin backend. El SFU entra cuando hay una URL configurada.
 
 ### Recomendación
 
-- **Ahora (validación)**: malla P2P. Sirve para grupos de amigos, que es el 90% de los casos.
-- **Cuando crezcas**: LiveKit Cloud tiene plan gratuito y se integra con unas 40 líneas. Es el
-  camino más corto a salas de 20+ personas con calidad.
+- **Grupos de amigos (2–4)**: malla. Cero infraestructura, y a ese tamaño la latencia es la
+  mínima posible porque el audio va directo.
+- **Salas de 5–12**: SFU. Una sola subida por persona, sin TURN y sin tocar el router.
+- **Más de 12**: hacen falta varias instancias con salas fijas por nodo. No está hecho.
+
+Todo el detalle del SFU, el protocolo y el despliegue están en **[SFU.md](SFU.md)**.
 
 ## STUN y TURN
 
