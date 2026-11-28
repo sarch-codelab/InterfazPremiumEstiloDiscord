@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, Message, Profile, Reaction, Server, ThemeId } from '../types';
+import type { AppState, Message, Profile, Reaction, Server, ThemeId, User } from '../types';
 import { createInitialState, OWN_USER_ID, STATE_VERSION, STORAGE_KEY } from './seed';
 import type { RemoteMessage } from '../lib/backend';
 import { pushMessage } from '../lib/sync';
@@ -66,6 +66,82 @@ export function setBackendSession(on: boolean): void {
 }
 
 /**
+ * Refleja el perfil propio en `state.users[OWN_USER_ID]`.
+ *
+ * Había dos identidades para la misma persona: `state.profile` (tarjeta, panel
+ * de usuario) y `state.users['me']` (chat, miembros, DMs, menciones). Solo se
+ * actualizaba la primera, así que tu foto y tu nombre salían bien en un sitio
+ * y con las iniciales viejas en todos los demás. `users` pasa a ser una copia
+ * derivada: no se edita por su cuenta.
+ */
+function mirrorProfileIntoUsers(s: AppState): AppState {
+  const current = s.users[OWN_USER_ID];
+  const name = s.profile.name;
+  if (!name) return s;
+
+  const initials = name.slice(0, 2).toUpperCase();
+  const image = s.profile.avatar;
+
+  // Sin usuario propio todavía: se crea, para que menciones y DMs lo resuelvan.
+  const me: User = current
+    ? { ...current, name, handle: s.profile.handle || current.handle, initials, image }
+    : {
+        id: OWN_USER_ID,
+        name,
+        handle: s.profile.handle || 'tu-usuario',
+        initials,
+        status: 'online',
+        accent: '#F2F0F5',
+        image,
+      };
+
+  const users: Record<string, User> = { ...s.users, [OWN_USER_ID]: me };
+
+  /**
+   * Con sesión, tus mensajes llevan tu uuid real como autor.
+   *
+   * Aquí es donde se decidía que un mensaje recién enviado fuese "tuyo": el
+   * burbuja local nace con `authorId: 'me'`, pero al confirmarse y al recargar
+   * desde la base llega con el uuid. La comparación `authorId === 'me'` fallaba
+   * y tu propio mensaje dejaba de ofrecer editar y borrar, además de pintarse
+   * con el color de otro. En vez de repartir comparaciones por toda la interfaz,
+   * tu usuario del mapa pasa a estar guardado bajo tu uuid.
+   */
+  const remoteId = currentRemoteUserId;
+  let nextUsers = users;
+  if (remoteId && remoteId !== OWN_USER_ID) {
+    const { [OWN_USER_ID]: mine, ...rest } = users;
+    if (mine) nextUsers = { ...rest, [remoteId]: { ...mine, id: remoteId } };
+  }
+
+  if (
+    current &&
+    current.name === me.name &&
+    current.handle === me.handle &&
+    current.initials === me.initials &&
+    current.image === me.image &&
+    nextUsers === users
+  ) {
+    return s;
+  }
+
+  return { ...s, users: nextUsers };
+}
+
+/** Id real de la cuenta con sesión, o null en modo local. */
+let currentRemoteUserId: string | null = null;
+
+/** Lo fija `sync.ts` al arrancar, para que el perfil se guarde bajo el uuid. */
+export function setRemoteUserId(id: string | null): void {
+  if (currentRemoteUserId === id) return;
+  currentRemoteUserId = id;
+}
+
+export function getRemoteUserId(): string | null {
+  return currentRemoteUserId;
+}
+
+/**
  * Copia el perfil remoto a `state.profile`.
  *
  * Antes esto solo se aplicaba si el nombre local estaba vacío o era el
@@ -80,16 +156,18 @@ export function setProfileFromAccount(account: {
   avatar: string | null;
   banner?: string | null;
 }): void {
-  setState((s) => ({
-    ...s,
-    profile: {
-      name: account.displayName || s.profile.name,
-      handle: account.handle || s.profile.handle,
-      // `null` es una respuesta válida: significa "sin foto". Se aplica.
-      avatar: account.avatar,
-      banner: account.banner ?? s.profile.banner,
-    },
-  }));
+  setState((s) =>
+    mirrorProfileIntoUsers({
+      ...s,
+      profile: {
+        name: account.displayName || s.profile.name,
+        handle: account.handle || s.profile.handle,
+        // `null` es una respuesta válida: significa "sin foto". Se aplica.
+        avatar: account.avatar,
+        banner: account.banner ?? s.profile.banner,
+      },
+    }),
+  );
 }
 
 export function hasBackendSession(): boolean {
@@ -112,6 +190,8 @@ export function mergeRemote(input: {
   channels?: Record<string, import('../lib/backend').RemoteChannel[]>;
   ownerId?: string | null;
   messages?: Record<string, RemoteMessage[]>;
+  /** Perfiles de los compañeros, ya con la foto firmada. */
+  peers?: Record<string, Partial<Pick<User, 'name' | 'handle' | 'image' | 'accent'>>>;
 }): void {
   setState((s) => {
     const next = { ...s };
@@ -148,6 +228,29 @@ export function mergeRemote(input: {
           })),
         };
       });
+    }
+
+    if (input.peers) {
+      // Se aplican sobre `next.users` para no pisar lo que acabe de entrar en
+      // este mismo merge. Las iniciales se derivan del nombre: si no, la foto
+      // cambiaba pero el hueco de respaldo seguía con las letras del ejemplo.
+      const users = { ...next.users };
+      for (const [id, peer] of Object.entries(input.peers)) {
+        const base = users[id];
+        const name = peer.name ?? base?.name ?? '';
+        if (!name) continue;
+        users[id] = {
+          id,
+          name,
+          handle: peer.handle ?? base?.handle ?? '',
+          initials: name.slice(0, 2).toUpperCase(),
+          status: base?.status ?? 'offline',
+          accent: peer.accent ?? base?.accent ?? '#7C3AED',
+          role: base?.role,
+          image: 'image' in peer ? (peer.image ?? null) : (base?.image ?? null),
+        };
+      }
+      next.users = users;
     }
 
     if (input.messages) {
@@ -247,7 +350,9 @@ export const actions = {
   },
 
   updateProfile(profile: Partial<Profile>) {
-    setState((s) => ({ ...s, profile: { ...s.profile, ...profile } }));
+    // Pasa por el espejo: si no, el nombre y la foto nuevos se quedaban en la
+    // tarjeta y el chat seguía pintando las iniciales del usuario de ejemplo.
+    setState((s) => mirrorProfileIntoUsers({ ...s, profile: { ...s.profile, ...profile } }));
   },
 
   /** Crea un canal de texto en el servidor indicado y devuelve su id. */
@@ -447,12 +552,25 @@ export const actions = {
 
       // Confirmado: se cambia el id local por el real para que, cuando llegue
       // por realtime o al recargar, no se duplique.
+      //
+      // El autor también se corrige. Nacía como 'me' y se quedaba así, mientras
+      // que al recargar desde la base llegaba con el uuid: el mismo mensaje
+      // cambiaba de dueño según se hubiera recargado o no.
+      const remoteAuthorId = getRemoteUserId();
       setState((s) => ({
         ...s,
         messages: {
           ...s.messages,
           [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
-            m.id === id ? { ...m, id: remote.id, createdAt: remote.createdAt, pending: false } : m,
+            m.id === id
+              ? {
+                  ...m,
+                  id: remote.id,
+                  authorId: remote.authorId || remoteAuthorId || m.authorId,
+                  createdAt: remote.createdAt,
+                  pending: false,
+                }
+              : m,
           ),
         },
       }));
@@ -578,6 +696,9 @@ export const actions = {
   },
 
   toggleReaction(conversationId: string, messageId: string, emoji: string) {
+    // Con sesión, tu id es el uuid de la cuenta: usar 'me' haría que tu propia
+    // reacción no se marcara como tuya (y se pudiera sumar dos veces).
+    const myId = getRemoteUserId() ?? OWN_USER_ID;
     setState((s) => ({
       ...s,
       messages: {
@@ -587,18 +708,18 @@ export const actions = {
           const existing = m.reactions.find((r) => r.emoji === emoji);
           let reactions: Reaction[];
           if (!existing) {
-            reactions = [...m.reactions, { emoji, userIds: [OWN_USER_ID] }];
-          } else if (existing.userIds.includes(OWN_USER_ID)) {
+            reactions = [...m.reactions, { emoji, userIds: [myId] }];
+          } else if (existing.userIds.includes(myId)) {
             reactions = m.reactions
               .map((r) =>
                 r.emoji === emoji
-                  ? { ...r, userIds: r.userIds.filter((u) => u !== OWN_USER_ID) }
+                  ? { ...r, userIds: r.userIds.filter((u) => u !== myId) }
                   : r,
               )
               .filter((r) => r.userIds.length > 0);
           } else {
             reactions = m.reactions.map((r) =>
-              r.emoji === emoji ? { ...r, userIds: [...r.userIds, OWN_USER_ID] } : r,
+              r.emoji === emoji ? { ...r, userIds: [...r.userIds, myId] } : r,
             );
           }
           return { ...m, reactions };

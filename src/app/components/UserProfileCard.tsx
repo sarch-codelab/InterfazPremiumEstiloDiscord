@@ -1,5 +1,5 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Calendar, Crown, MessageCircle, Phone, Shield, Video } from 'lucide-react';
+import { Crown, MessageCircle, Shield } from 'lucide-react';
 import type { User, UserStatus } from '../types';
 import { Avatar } from './Avatar';
 import profileEffectAurora from '../../../img/profile-effect-aurora.jpg';
@@ -39,6 +39,7 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
 
         <div className="px-4 -mt-11 mb-4">
           <Avatar
+            image={user.image}
             initials={user.initials}
             name={user.name}
             size={72}
@@ -82,19 +83,10 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
             <h4 className="text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide mb-2">
               Sobre mí
             </h4>
-            <p className="text-sm text-(--app-text)/85 leading-relaxed">
-              Miembro del servidor. Le encanta el diseño moderno y las interfaces premium.
+            {/* Era una frase inventada que se le enseñaba a todo el mundo. */}
+            <p className="text-sm text-(--app-text)/60 leading-relaxed">
+              Sin biografía todavía.
             </p>
-          </div>
-
-          <div className="bg-(--app-bg-2)/80 rounded-xl p-4 border border-white/5 mb-4">
-            <h4 className="text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide mb-2">
-              Miembro desde
-            </h4>
-            <div className="flex items-center gap-2 text-sm text-(--app-text)/85">
-              <Calendar className="w-4 h-4 text-(--app-text)/60" aria-hidden />
-              <span>4 de febrero de 2024</span>
-            </div>
           </div>
 
           <div className="flex gap-2">
@@ -107,22 +99,12 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
               <MessageCircle className="w-4 h-4" aria-hidden />
               Mensaje
             </button>
-            <button
-              type="button"
-              aria-label={`Llamar a ${user.name}`}
-              title="Llamada de voz (requiere WebRTC)"
-              className="px-3 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) rounded-lg transition-colors"
-            >
-              <Phone className="w-4 h-4" aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label={`Videollamar a ${user.name}`}
-              title="Videollamada (requiere WebRTC)"
-              className="px-3 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) rounded-lg transition-colors"
-            >
-              <Video className="w-4 h-4" aria-hidden />
-            </button>
+            {/*
+              Aquí había dos botones de llamar y videollamar SIN `onClick`:
+              se pulsaban y no pasaba nada. Las llamadas uno a uno no existen
+              (la voz funciona dentro de las salas). Un botón que no hace nada
+              es peor que no tenerlo.
+            */}
           </div>
         </div>
       </PopoverPrimitive.Content>

@@ -404,6 +404,7 @@ export default function App() {
         messages={state.messages}
         unread={unreadMap}
         profileName={state.profile.name}
+        profileAvatar={state.profile.avatar}
         musicVisible={musicVisible}
         onToggleMusic={openMusic}
         onOpenDm={goDm}

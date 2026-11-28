@@ -209,10 +209,15 @@ alter table public.nx_matches       enable row level security;
 alter table public.nx_reports       enable row level security;
 alter table public.nx_blocked_links enable row level security;
 
--- Perfiles: todos leen lo público, cada uno edita solo el suyo.
+-- Perfiles: cada uno edita el suyo; para leer hace falta sesión.
+--
+-- Antes era `using (true)`, que en PostgREST incluye al rol `anon`: con sólo la
+-- clave pública se podían volcar TODOS los perfiles —edad y política de DMs
+-- incluidas— sin tener cuenta. Los nombres y las fotos los necesita cualquier
+-- miembro para pintar el chat, pero no alguien que no ha entrado.
 drop policy if exists nx_profiles_read on public.nx_profiles;
 create policy nx_profiles_read on public.nx_profiles
-  for select using (true);
+  for select to authenticated using (true);
 
 drop policy if exists nx_profiles_write on public.nx_profiles;
 create policy nx_profiles_write on public.nx_profiles
@@ -915,3 +920,85 @@ create policy ryvak_avatar_delete on storage.objects
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- ---------------------------------------------------------------------------
+-- 14. PERFILES DE LOS COMPAÑEROS
+--
+-- Para pintar el chat y la lista de miembros hacen falta nombre y foto de los
+-- demás. Leer `nx_profiles` entero funciona, pero deja que cualquiera con
+-- sesión descargue la lista completa de usuarios. Esta función devuelve sólo
+-- quien comparte espacio conmigo: lo necesario para la interfaz y nada más.
+--
+-- SECURITY DEFINER porque dentro consulta `nx_members`, que está protegida por
+-- RLS (sólo ves tus filas o las de tus espacios como dueño).
+-- ---------------------------------------------------------------------------
+create or replace function public.nx_space_peers()
+returns table (
+  id uuid,
+  display_name text,
+  handle text,
+  avatar_url text,
+  accent text
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  -- Miembros de los espacios en los que estoy. El `is not distinct from`
+  -- evita depender de que auth.uid() nunca sea null.
+  select distinct p.id, p.display_name, p.handle, p.avatar_url, p.accent
+  from public.nx_profiles p
+  join public.nx_members m on m.user_id = p.id
+  where m.space_id in (
+    select mine.space_id
+    from public.nx_members mine
+    where mine.user_id = auth.uid()
+  )
+  or p.id = auth.uid();
+$$;
+
+revoke all on function public.nx_space_peers() from public;
+grant execute on function public.nx_space_peers() to authenticated;
+
+comment on function public.nx_space_peers() is
+  'Perfiles de quienes comparten espacio contigo, más el tuyo. Evita exponer la tabla entera.';
+
+-- ---------------------------------------------------------------------------
+-- 15. EL DUEÑO DE UN ESPACIO ES MIEMBRO DE ÉL
+--
+-- Faltaba. Solo `nx_redeem_invite` insertaba en `nx_members`, así que al crear
+-- un espacio su dueño no quedaba como miembro. Consecuencias reales:
+--
+--  - `nx_invites_insert` exige ser miembro: no se podían crear invitaciones.
+--  - La lista de miembros salía vacía en tu propio espacio.
+--  - `nx_space_peers()` no devolvía a nadie.
+--
+-- Se hace por disparador y no en el cliente para que valga por cualquier vía
+-- de creación, incluida la que alguien escriba mañana.
+-- ---------------------------------------------------------------------------
+create or replace function public.nx_space_owner_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.nx_members (space_id, user_id, role)
+  values (new.id, new.owner_id, 'owner')
+  on conflict (space_id, user_id) do update set role = 'owner';
+  return new;
+end;
+$$;
+
+drop trigger if exists nx_space_owner_member on public.nx_spaces;
+create trigger nx_space_owner_member
+  after insert on public.nx_spaces
+  for each row execute function public.nx_space_owner_membership();
+
+-- Los espacios que ya existen se arreglan con esto (idempotente).
+insert into public.nx_members (space_id, user_id, role)
+select s.id, s.owner_id, 'owner'
+from public.nx_spaces s
+where s.owner_id is not null
+on conflict (space_id, user_id) do update set role = 'owner';

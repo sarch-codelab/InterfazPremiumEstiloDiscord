@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
-  Bookmark,
   Check,
   Copy,
   Link2,
-  MessageSquare,
   Pencil,
-  Pin,
   Plus,
   Smile,
   Trash2,
@@ -79,6 +76,15 @@ export function MessageList({
   const hasMore = messages.length > visibleCount;
   const me = users[OWN_USER_ID];
 
+  /**
+   * ¿Escribí yo este mensaje?
+   *
+   * Con sesión, tus mensajes llevan tu uuid de la base y tu usuario del mapa se
+   * guarda bajo ese uuid; en local la clave es `me`. Se aceptan las dos.
+   */
+  const isMine = (authorId: string) =>
+    authorId === OWN_USER_ID || (me != null && authorId === me.id);
+
   // Autoscroll solo si el usuario ya estaba abajo (no interrumpe la lectura).
   const lastCount = useRef(messages.length);
   useLayoutEffect(() => {
@@ -132,11 +138,13 @@ export function MessageList({
   };
 
   const buildMenu = (msg: Message): ContextMenuItem[] => {
-    const isOwn = msg.authorId === OWN_USER_ID;
+    const isOwn = isMine(msg.authorId);
     return [
       { id: 'react', label: 'Añadir reacción rápida', icon: Smile, onClick: () => onReact(msg.id, '👍') },
-      { id: 'reply', label: 'Responder', icon: MessageSquare, disabled: true },
-      { id: 'pin', label: 'Fijar mensaje', icon: Pin, disabled: true },
+      // Aquí había "Responder", "Fijar mensaje" y "Marcar como no leído
+      // deshabilitadas para siempre: no hay hilos, ni fijados, ni marca de no
+      // leído por mensaje. Una fila en gris que nunca se puede pulsar solo
+      // hace pensar que la app está rota.
       {
         id: 'copy',
         label: 'Copiar texto',
@@ -165,7 +173,6 @@ export function MessageList({
           setEditDraft(msg.content);
         },
       },
-      { id: 'unread', label: 'Marcar como no leído', icon: Bookmark, disabled: true },
       { id: 'sep2', label: '', separator: true },
       {
         id: 'delete',
@@ -220,7 +227,7 @@ export function MessageList({
         {visible.map((msg, index) => {
           const author = users[msg.authorId];
           const prev = visible[index - 1];
-          const isOwn = msg.authorId === OWN_USER_ID;
+          const isOwn = isMine(msg.authorId);
           const newDay = !prev || !isSameDay(prev.createdAt, msg.createdAt);
           const grouped = !newDay && prev && prev.authorId === msg.authorId && shouldGroup(prev.createdAt, msg.createdAt);
           const editing = editingId === msg.id;
@@ -251,7 +258,12 @@ export function MessageList({
                   </div>
                 ) : (
                   <div className="flex-shrink-0 pt-0.5">
-                    <Avatar initials={author?.initials ?? '??'} name={author?.name ?? 'Desconocido'} size={40} />
+                    <Avatar
+                      image={author?.image}
+                      initials={author?.initials ?? '??'}
+                      name={author?.name ?? 'Desconocido'}
+                      size={40}
+                    />
                   </div>
                 )}
 

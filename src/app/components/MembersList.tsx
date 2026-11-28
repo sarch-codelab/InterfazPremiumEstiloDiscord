@@ -89,6 +89,7 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                   }`}
                 >
                   <Avatar
+                    image={member.image}
                     initials={member.initials}
                     name={member.name}
                     size={32}

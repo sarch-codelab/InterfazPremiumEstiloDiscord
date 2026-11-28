@@ -56,7 +56,7 @@ export function DmView({
           <IconButton label="Volver a la lista de conversaciones" onClick={onBack} size="sm" className="md:hidden">
             <ArrowLeft className="w-5 h-5" aria-hidden />
           </IconButton>
-          <Avatar initials={user.initials} name={user.name} size={28} status={user.status} />
+          <Avatar image={user.image} initials={user.initials} name={user.name} size={28} status={user.status} />
           <div className="min-w-0">
             <h1 className="font-bold text-(--app-text) text-sm truncate">{user.name}</h1>
             <p className="text-xs text-(--app-text)/70 truncate">{statusLabels[user.status]}</p>

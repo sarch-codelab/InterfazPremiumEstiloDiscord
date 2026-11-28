@@ -111,6 +111,7 @@ export function HomeSidebar({
                     }`}
                   >
                     <Avatar
+                      image={user.image}
                       initials={user.initials}
                       name={user.name}
                       size={34}
