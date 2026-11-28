@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import {
   signInWithEmail,
-  signInWithMagicLink,
   signInWithProvider,
   signUpWithEmail,
   type RemoteUser,
@@ -11,7 +10,7 @@ import { isBackendConfigured } from '../../lib/supabaseClient';
 import { APP_NAME } from '../../lib/brand';
 import { IconButton } from '../ui/IconButton';
 
-type Mode = 'signin' | 'signup' | 'magic' | 'done';
+type Mode = 'signin' | 'signup' | 'done';
 
 interface AuthDialogProps {
   onClose: () => void;
@@ -30,6 +29,7 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [age, setAge] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,7 +51,12 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const res = await signUpWithEmail(email, password, name);
+        const ageNumber = Number(age);
+        if (!Number.isInteger(ageNumber) || ageNumber < 13) {
+          setError('RYVAK es para mayores de 13 años.');
+          return;
+        }
+        const res = await signUpWithEmail(email, password, name, ageNumber);
         if (!res.ok) {
           setError(res.error);
           return;
@@ -62,16 +67,6 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
         } else {
           onClose();
         }
-        return;
-      }
-      if (mode === 'magic') {
-        const res = await signInWithMagicLink(email);
-        if (!res.ok) {
-          setError(res.error);
-          return;
-        }
-        setMode('done');
-        setNotice('Revisa tu correo: el enlace entra directo a tu cuenta.');
         return;
       }
       const res = await signInWithEmail(email, password);
@@ -161,9 +156,7 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
             </div>
           ) : (
             <>
-              {mode !== 'magic' && (
-                <>
-                  <div className="space-y-2 mb-4">
+              <div className="space-y-2 mb-4">
                     {/* Discord es el unico proveedor social: es donde ya vive
                         la comunidad gamer. Se respeta su azul de marca para
                         que se reconozca como proveedor, no como accion propia.
@@ -189,17 +182,18 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="flex-1 h-px bg-white/10" />
-                    <span className="text-[11px] text-(--app-text)/50 uppercase tracking-wider">o</span>
-                    <div className="flex-1 h-px bg-white/10" />
-                  </div>
-                </>
-              )}
+              <div className="flex items-center gap-3 mb-4">
+                <div className="flex-1 h-px bg-white/10" />
+                <span className="text-[11px] text-(--app-text)/50 uppercase tracking-wider">o</span>
+                <div className="flex-1 h-px bg-white/10" />
+              </div>
 
               <div className="space-y-2.5">
                 {mode === 'signup' && (
-                  <Field label="Nombre de jugador" value={name} onChange={setName} placeholder="TuNick" autoComplete="nickname" />
+                  <>
+                    <Field label="Nombre de jugador" value={name} onChange={setName} placeholder="TuNick" autoComplete="nickname" />
+                    <Field label="Edad" value={age} onChange={setAge} placeholder="Tu edad" type="number" autoComplete="off" />
+                  </>
                 )}
                 <Field
                   label="Correo"
@@ -209,16 +203,14 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                   type="email"
                   autoComplete="email"
                 />
-                {mode !== 'magic' && (
-                  <Field
-                    label="Contraseña"
-                    value={password}
-                    onChange={setPassword}
-                    placeholder="Mínimo 8 caracteres"
-                    type="password"
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  />
-                )}
+                <Field
+                  label="Contraseña"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="Mínimo 6 caracteres"
+                  type="password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                />
               </div>
 
               {error && (
@@ -236,26 +228,20 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
                   }
                   void submit();
                 }}
-                disabled={busy || (configured && (!email || (mode !== 'magic' && password.length < 6)))}
+                disabled={busy || (configured && (!email || password.length < 6))}
                 className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
                 {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
-                {mode === 'signup' ? 'Crear cuenta' : mode === 'magic' ? 'Enviar enlace mágico' : 'Entrar'}
+                {mode === 'signup' ? 'Crear cuenta' : 'Entrar'}
               </button>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                 {mode === 'signin' && (
-                  <>
-                    <button type="button" onClick={() => switchMode('signup')} className="text-[#9D6BFF] hover:underline">
-                      Crear cuenta
-                    </button>
-                    <button type="button" onClick={() => switchMode('magic')} className="text-(--app-text)/70 hover:text-(--app-text)">
-                      <Mail className="w-3.5 h-3.5 inline mr-1" aria-hidden />
-                      Enlace mágico
-                    </button>
-                  </>
+                  <button type="button" onClick={() => switchMode('signup')} className="text-[#9D6BFF] hover:underline">
+                    Crear cuenta
+                  </button>
                 )}
-                {mode !== 'signin' && (
+                {mode === 'signup' && (
                   <button type="button" onClick={() => switchMode('signin')} className="text-(--app-text)/70 hover:text-(--app-text)">
                     Ya tengo cuenta
                   </button>

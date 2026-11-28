@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, Mail } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 import {
   signInWithEmail,
-  signInWithMagicLink,
   signInWithProvider,
   signUpWithEmail,
   type RemoteUser,
@@ -11,7 +10,7 @@ import { isBackendConfigured } from '../../lib/supabaseClient';
 import { APP_NAME } from '../../lib/brand';
 import { LogoWordmark } from '../brand/Logo';
 
-type Mode = 'signin' | 'signup' | 'magic' | 'done';
+type Mode = 'signin' | 'signup' | 'done';
 
 interface AuthPageProps {
   /** Se llama al entrar. La app navega a la pantalla principal. */
@@ -33,6 +32,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [age, setAge] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const res = await signUpWithEmail(email, password, name);
+        const res = await signUpWithEmail(email, password, name, ageNumber);
         if (!res.ok) {
           setError(res.error);
           return;
@@ -69,16 +69,6 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           if (session.ok) onAuthenticated(session.data);
           else setError(session.error);
         }
-        return;
-      }
-      if (mode === 'magic') {
-        const res = await signInWithMagicLink(email);
-        if (!res.ok) {
-          setError(res.error);
-          return;
-        }
-        setMode('done');
-        setNotice('Revisa tu correo: el enlace abre RYVAK con tu cuenta ya iniciada.');
         return;
       }
       const res = await signInWithEmail(email, password);
@@ -114,17 +104,27 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
   // Los datos son válidos. Si además no hay backend, el clic explica qué falta
   // en vez de dejar un botón muerto que parece roto.
-  const filledIn = email.length > 0 && (mode === 'magic' || password.length >= 6);
+  const ageNumber = Number(age);
+  const ageValid = Number.isInteger(ageNumber) && ageNumber >= 13 && ageNumber <= 120;
+  const underage = age.trim() !== '' && Number.isInteger(ageNumber) && ageNumber > 0 && ageNumber < 13;
+  const filledIn = email.length > 0 && password.length >= 6 && (mode !== 'signup' || ageValid);
   const canSubmit = filledIn && !busy;
 
   return (
     <div className="size-full min-h-screen overflow-y-auto bg-[#0A0A0B] text-(--app-text) font-['Inter',sans-serif] flex flex-col">
-      {/* Sin botón de salida: esta pantalla no tiene puerta trasera. El logo
-          es un enlace al inicio del sitio, que está fuera de la app. */}
-      <header className="flex items-center justify-center px-5 py-5 shrink-0">
-        <a href="/" aria-label={`${APP_NAME} — inicio del sitio`} className="opacity-70 hover:opacity-100 transition-opacity">
-          <LogoWordmark height={16} />
+      {/* Salida al SITIO, no a la app.
+          El error anterior fue quitar toda salida: sin sesión no había forma
+          de irse. Lo correcto es que la puerta de salida lleve fuera del
+          producto (a la landing), nunca dentro sin cuenta. */}
+      <header className="flex items-center justify-between px-5 py-5 shrink-0">
+        <a
+          href="/"
+          className="flex items-center gap-1.5 text-sm text-(--app-text)/55 hover:text-(--app-text) transition-colors"
+        >
+          <ArrowLeftIcon />
+          Ir al sitio
         </a>
+        <LogoWordmark height={16} />
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 pb-10">
@@ -166,34 +166,49 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               </div>
             ) : (
               <>
-                {mode !== 'magic' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void provider()}
-                      className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-[#5865F2] text-white text-sm font-bold hover:bg-[#4752C4] active:scale-[0.99] transition-all disabled:opacity-60 disabled:pointer-events-none"
-                    >
-                      <DiscordGlyph className="w-5 h-5" />
-                      Continuar con Discord
-                    </button>
-                    <div className="flex items-center gap-3 my-5">
-                      <div className="flex-1 h-px bg-white/10" />
-                      <span className="text-[11px] text-(--app-text)/40 uppercase tracking-wider">o</span>
-                      <div className="flex-1 h-px bg-white/10" />
-                    </div>
-                  </>
-                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void provider()}
+                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-[#5865F2] text-white text-sm font-bold hover:bg-[#4752C4] active:scale-[0.99] transition-all disabled:opacity-60 disabled:pointer-events-none"
+                >
+                  <DiscordGlyph className="w-5 h-5" />
+                  Continuar con Discord
+                </button>
+                <div className="flex items-center gap-3 my-5">
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-[11px] text-(--app-text)/40 uppercase tracking-wider">o</span>
+                  <div className="flex-1 h-px bg-white/10" />
+                </div>
 
                 <div className="space-y-3">
                   {mode === 'signup' && (
-                    <Field
-                      label="Nombre de jugador"
-                      value={name}
-                      onChange={setName}
-                      placeholder="TuNick"
-                      autoComplete="nickname"
-                    />
+                    <>
+                      <Field
+                        label="Nombre de jugador"
+                        value={name}
+                        onChange={setName}
+                        placeholder="TuNick"
+                        autoComplete="nickname"
+                      />
+                      <Field
+                        label="Edad"
+                        value={age}
+                        onChange={setAge}
+                        placeholder="Tu edad"
+                        type="number"
+                        autoComplete="off"
+                      />
+                      {underage && (
+                        <p
+                          role="alert"
+                          className="text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-md px-2.5 py-2 leading-relaxed"
+                        >
+                          RYVAK es para mayores de 13 años. Si eres menor, pide a un adulto
+                          que revise las normas antes de crear la cuenta.
+                        </p>
+                      )}
+                    </>
                   )}
                   <Field
                     label="Correo"
@@ -203,17 +218,15 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                     type="email"
                     autoComplete="email"
                   />
-                  {mode !== 'magic' && (
-                    <Field
-                      label="Contraseña"
-                      value={password}
-                      onChange={setPassword}
-                      placeholder="Mínimo 6 caracteres"
-                      type="password"
-                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                      onEnter={canSubmit ? () => void submit() : undefined}
-                    />
-                  )}
+                  <Field
+                    label="Contraseña"
+                    value={password}
+                    onChange={setPassword}
+                    placeholder="Mínimo 6 caracteres"
+                    type="password"
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    onEnter={canSubmit ? () => void submit() : undefined}
+                  />
                 </div>
 
                 {error && (
@@ -232,32 +245,18 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                   className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 >
                   {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
-                  {mode === 'signup'
-                    ? 'Crear cuenta'
-                    : mode === 'magic'
-                      ? 'Enviar enlace'
-                      : 'Entrar'}
+                  {mode === 'signup' ? 'Crear cuenta' : 'Entrar'}
                 </button>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="mt-4 flex items-center justify-between gap-2 text-xs">
                   {mode === 'signin' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('signup')}
-                        className="text-[#9D6BFF] hover:underline font-medium"
-                      >
-                        Crear cuenta
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('magic')}
-                        className="text-(--app-text)/60 hover:text-(--app-text) transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5 inline mr-1" aria-hidden />
-                        Enlace mágico
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('signup')}
+                      className="text-[#9D6BFF] hover:underline font-medium"
+                    >
+                      Crear cuenta
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -273,13 +272,22 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           </div>
 
           <p className="mt-5 text-center text-[11px] text-(--app-text)/40 leading-relaxed px-2">
-            Al crear cuenta aceptas convivir sin acoso ni estafas. Los menores de 13 años
-            necesitan autorización; las cuentas de menores tienen las protecciones activadas
-            por defecto.
+            Al crear cuenta aceptas convivir sin acoso ni estafas. RYVAK es para mayores de
+            13 años. Si declaras ser menor, tu cuenta arranca con los mensajes directos
+            limitados y el control parental activado.
           </p>
         </div>
       </main>
     </div>
+  );
+}
+
+/** Flecha de vuelta. Inline para no arrastrar un icono entero por esto. */
+function ArrowLeftIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4" aria-hidden>
+      <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

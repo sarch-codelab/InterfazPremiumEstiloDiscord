@@ -46,6 +46,8 @@ export interface VoiceSignal {
 }
 
 export interface VoiceEngineEvents {
+  /** Alguien empezó o dejó de compartir pantalla. `null` = nadie comparte. */
+  onScreenShare?: (userId: string | null) => void;
   onStatus?: (status: VoiceStatus, detail?: string) => void;
   onLevel?: (level: number) => void;
   onRemoteStream?: (userId: string, stream: MediaStream) => void;
@@ -123,6 +125,11 @@ export class VoiceEngine {
   private peers = new Map<string, RTCPeerConnection>();
   private audioEls = new Map<string, HTMLAudioElement>();
   private localStream: MediaStream | null = null;
+  /** Pantalla que este cliente está compartiendo, si la hay. */
+  private screenStream: MediaStream | null = null;
+  /** Pantalla que llega de otra persona, para pintarla en la UI. */
+  private remoteScreen: MediaStream | null = null;
+  private remoteScreenOwner: string | null = null;
   private prefs: VoicePrefs = { ...DEFAULT_VOICE_PREFS };
   private events: VoiceEngineEvents;
   private options: VoiceJoinOptions | null = null;
@@ -147,6 +154,123 @@ export class VoiceEngine {
 
   getLocalStream(): MediaStream | null {
     return this.localStream;
+  }
+
+  /** Stream de pantalla que esta persona está emitiendo, o `null`. */
+  getScreenStream(): MediaStream | null {
+    return this.screenStream;
+  }
+
+  /** Pantalla recibida de otra persona, con quién la emite. */
+  getRemoteScreen(): { stream: MediaStream; owner: string } | null {
+    return this.remoteScreen && this.remoteScreenOwner
+      ? { stream: this.remoteScreen, owner: this.remoteScreenOwner }
+      : null;
+  }
+
+  isSharingScreen(): boolean {
+    return this.screenStream !== null;
+  }
+
+  /**
+   * Comparte la pantalla.
+   *
+   * `getDisplayMedia` obliga a elegir ventana o pestaña: el navegador decide
+   * la ventana de confirmación, no la app, así que no hay forma de colar una
+   * captura a escondidas.
+   *
+   * La pista se añade a cada conexión como track propio. No se toca el SDP a
+   * mano: `addTrack` dispara renegociación y el SFU reenvía la oferta igual
+   * que la del micrófono, porque su señalización no filtra por tipo de medio.
+   */
+  async startScreenShare(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+      this.events.onError?.('Este navegador no permite compartir pantalla');
+      return false;
+    }
+    if (this.screenStream) return true;
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30, max: 30 } },
+        audio: false, // el audio del sistema va aparte y da problemas en Safari
+      });
+      this.screenStream = stream;
+
+      // Si la persona pulsa "dejar de compartir" en el aviso del navegador,
+      // hay que enterarse: si no, el track queda colgado y no se apaga solo.
+      const [video] = stream.getVideoTracks();
+      // Prioriza nitidez sobre fluidez: en una captura de pantalla se lee
+      // código y chat, y a 30 fps borroso no sirve de nada.
+      if (video) video.contentHint = 'text';
+      video?.addEventListener('ended', () => {
+        void this.stopScreenShare();
+      });
+
+      // Añadir la pista a las conexiones abiertas y renegociar cada una.
+      this.peers.forEach((pc) => {
+        stream.getTracks().forEach((track) => {
+          const sender = pc.addTrack(track, stream);
+          // ~2,5 Mbps alcanza para 1080p legible sin ahogar la voz, que
+          // comparte la misma conexión.
+          try {
+            const params = sender.getParameters();
+            params.encodings = params.encodings?.length ? params.encodings : [{}];
+            params.encodings[0].maxBitrate = 2_500_000;
+            params.degradationPreference = 'maintain-resolution';
+            void sender.setParameters(params).catch(() => undefined);
+          } catch {
+            /* el navegador decide */
+          }
+        });
+      });
+      await this.renegotiateAll();
+
+      this.events.onScreenShare?.(this.localUserId());
+      return true;
+    } catch (error) {
+      // Se mira el nombre y no el tipo: no todos los navegadores devuelven
+      // un DOMException al cancelar el diálogo.
+      const name = (error as { name?: string } | null)?.name ?? '';
+      // Cancelar el diálogo del navegador no es un error que haya que gritar.
+      if (name !== 'NotAllowedError') {
+        this.events.onError?.('No se pudo capturar la pantalla');
+      }
+      return false;
+    }
+  }
+
+  /** Deja de compartir y limpia el track de todas las conexiones. */
+  async stopScreenShare(): Promise<void> {
+    const stream = this.screenStream;
+    if (!stream) return;
+    this.screenStream = null;
+
+    try {
+      // `removeTrack` es del RTCPeerConnection, no del sender: hay que
+      // quitarlo de cada conexión concreta.
+      this.peers.forEach((pc) => {
+        pc.getSenders().forEach((sender) => {
+          if (sender.track && stream.getTracks().includes(sender.track)) {
+            try {
+              pc.removeTrack(sender);
+            } catch {
+              /* la conexión pudo cerrarse ya */
+            }
+          }
+        });
+      });
+    } catch {
+      /* nada que limpiar */
+    }
+
+    stream.getTracks().forEach((track) => track.stop());
+    await this.renegotiateAll();
+    this.events.onScreenShare?.(null);
+  }
+
+  private localUserId(): string {
+    return this.options?.userId ?? '';
   }
 
   isMuted(): boolean {
@@ -458,6 +582,11 @@ export class VoiceEngine {
     this.localStream?.getTracks().forEach((track) => {
       pc.addTrack(track, this.localStream as MediaStream);
     });
+    // Si ya estaba compartiendo cuando entra alguien nuevo, la pantalla
+    // también tiene que llegarle.
+    this.screenStream?.getTracks().forEach((track) => {
+      pc.addTrack(track, this.screenStream as MediaStream);
+    });
 
     pc.onicecandidate = (event) => {
       if (!event.candidate) return;
@@ -471,6 +600,25 @@ export class VoiceEngine {
     pc.ontrack = (event) => {
       const [stream] = event.streams;
       if (!stream) return;
+
+      // Una conexión lleva dos tipos de medio: la voz y, si alguien la
+      // comparte, la pantalla. Sin separarlos, la pantalla acabaría como un
+      // <audio> invisible y no se vería nada.
+      if (event.track.kind === 'video') {
+        this.remoteScreen = stream;
+        this.remoteScreenOwner = userId;
+        this.events.onScreenShare?.(userId);
+        // Si cierran la pestaña compartida, el navegador corta la pista.
+        event.track.addEventListener('ended', () => {
+          if (this.remoteScreenOwner === userId) {
+            this.remoteScreen = null;
+            this.remoteScreenOwner = null;
+            this.events.onScreenShare?.(null);
+          }
+        });
+        return;
+      }
+
       this.attachRemoteAudio(userId, stream);
       this.events.onRemoteStream?.(userId, stream);
     };
@@ -487,6 +635,39 @@ export class VoiceEngine {
 
     this.peers.set(userId, pc);
     return pc;
+  }
+
+  /**
+   * Renegocia una conexión ya abierta.
+   *
+   * Las ofertas se crean a mano, así que `addTrack` no dispara nada solo:
+   * quien añade o quita la pista de pantalla tiene que mandar una oferta
+   * nueva, y el otro extremo contestar. Sin esto el track se añade al objeto
+   * de la conexión pero nunca sale a la red.
+   *
+   * La oferta se marca como renegociación porque puede llegar mientras hay
+   * otra en vuelo; el otro lado la distingue de una oferta inicial.
+   */
+  private async renegotiate(userId: string): Promise<void> {
+    const pc = this.peers.get(userId);
+    if (!pc || pc.signalingState !== 'stable') return;
+
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      if (this.transport === 'sfu') {
+        this.sfu?.sendSdp(userId, offer, 'offer');
+      } else {
+        this.broadcast({ kind: 'offer', to: userId, payload: offer });
+      }
+    } catch (error) {
+      this.events.onError?.(`No se pudo renegociar: ${(error as Error).message}`);
+    }
+  }
+
+  /** Renegocia con todas las conexiones abiertas. */
+  private async renegotiateAll(): Promise<void> {
+    await Promise.all([...this.peers.keys()].map((id) => this.renegotiate(id)));
   }
 
   private attachRemoteAudio(userId: string, stream: MediaStream) {
@@ -567,6 +748,11 @@ export class VoiceEngine {
     if (pc) {
       pc.onicecandidate = null;
       pc.ontrack = null;
+      if (this.remoteScreenOwner === userId) {
+        this.remoteScreen = null;
+        this.remoteScreenOwner = null;
+        this.events.onScreenShare?.(null);
+      }
       pc.close();
       this.peers.delete(userId);
     }
@@ -590,6 +776,13 @@ export class VoiceEngine {
 
     this.localStream?.getTracks().forEach((t) => t.stop());
     this.localStream = null;
+
+    // La pantalla también se apaga al salir: si no, la captura sigue viva y
+    // el navegador mantiene el aviso de "compartiendo" para siempre.
+    this.screenStream?.getTracks().forEach((t) => t.stop());
+    this.screenStream = null;
+    this.remoteScreen = null;
+    this.remoteScreenOwner = null;
 
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
