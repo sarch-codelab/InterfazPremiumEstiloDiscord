@@ -20,6 +20,9 @@ import { Modal } from './ui/Modal';
 import { IconButton } from './ui/IconButton';
 import userRowBg from '../../../img/user-row-bg.jpg';
 import { VoicePanel } from './voice/VoicePanel';
+import { createInvite } from '../lib/backend';
+import { getAccount } from '../lib/sync';
+import { OWN_USER_ID } from '../store/seed';
 
 interface ChannelSidebarProps {
   server: Server;
@@ -45,6 +48,36 @@ export function ChannelSidebar({
   const [collapsedText, setCollapsedText] = useState(false);
   const [collapsedVoice, setCollapsedVoice] = useState(false);
   const [mutedChannels, setMutedChannels] = useState<Record<string, boolean>>({});
+  /** Código recién creado, para enseñarlo y poder copiarlo otra vez. */
+  const [inviteResult, setInviteResult] = useState<
+    { ok: true; code: string; url: string } | { ok: false; error: string } | null
+  >(null);
+
+  /**
+   * Crea una invitación y copia el enlace.
+   *
+   * Antes esto copiaba `#/c/<space>/<channel>`, que es el id del servidor: no
+   * daba de alta a nadie y cualquiera que lo tuviera entraba sin permiso.
+   * Ahora es un código aparte, revocable y caducable.
+   */
+  const createAndCopyInvite = async (target: Server) => {
+    const account = getAccount();
+    const result = await createInvite({
+      spaceId: target.id,
+      createdBy: account?.id ?? OWN_USER_ID,
+      maxUses: 10,
+      expiresInHours: 24 * 7,
+    });
+    if (!result.ok) {
+      setInviteResult({ ok: false, error: result.error });
+      return;
+    }
+    const url = `${window.location.origin}${window.location.pathname}#/join/${result.data.code}`;
+    setInviteResult({ ok: true, code: result.data.code, url });
+    void navigator.clipboard?.writeText(url).catch(() => {
+      /* sin portapapeles (http, permisos): el enlace se muestra para copiarlo a mano */
+    });
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [renameTarget, setRenameTarget] = useState<Channel | null>(null);
@@ -69,11 +102,10 @@ export function ChannelSidebar({
     },
     {
       id: 'invite',
-      label: 'Copiar invitación',
+      label: 'Crear invitación',
       icon: Link2,
       onClick: () => {
-        const url = `${window.location.origin}${window.location.pathname}#/c/${server.id}/${channel.id}`;
-        void navigator.clipboard?.writeText(url).catch(() => {});
+        void createAndCopyInvite(server);
       },
     },
     { id: 'sep1', label: '', separator: true },
@@ -252,6 +284,40 @@ export function ChannelSidebar({
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
       </div>
+
+      {/* Resultado de la invitación: el código y el enlace, por si el
+          portapapeles está bloqueado (pasa en http y con permisos denegados). */}
+      {inviteResult && (
+        <Modal
+          open
+          title={inviteResult.ok ? 'Invitación lista' : 'No se pudo crear la invitación'}
+          onClose={() => setInviteResult(null)}
+        >
+          {inviteResult.ok ? (
+            <div className="space-y-3">
+              <p className="text-sm text-(--app-text)/75">
+                Comparte este enlace. Caduca en 7 días y sirve para 10 personas.
+              </p>
+              <code className="block px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-xs text-[#A3F51E] break-all">
+                {inviteResult.url}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  if (inviteResult.ok) {
+                    void navigator.clipboard?.writeText(inviteResult.url).catch(() => undefined);
+                  }
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#7C3AED] hover:bg-[#6B2ED6] text-white text-sm font-semibold transition-colors"
+              >
+                Copiar enlace
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm text-[#F04452]">{inviteResult.error}</p>
+          )}
+        </Modal>
+      )}
 
       {/* Menú contextual */}
       {menu.state.open && menu.state.target && (

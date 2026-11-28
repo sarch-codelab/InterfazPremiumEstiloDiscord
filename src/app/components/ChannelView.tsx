@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ArrowLeft, Bell, Hash, Music, Pin, Search, Users, Volume2 } from 'lucide-react';
 import type { Channel, Message, User } from '../types';
 import { actions } from '../store/store';
 import { MessageList } from './chat/MessageList';
+import { linkAttachment, uploadAttachment } from '../lib/attachments';
 import { IconButton } from './ui/IconButton';
 
 interface ChannelViewProps {
@@ -30,7 +31,30 @@ export function ChannelView({
 }: ChannelViewProps) {
   const conversationId = channel.id;
 
-  const send = useCallback((content: string) => actions.sendMessage(conversationId, content), [conversationId]);
+  /**
+   * Envía texto y, si hay archivos, los sube y los enlaza al mensaje.
+   *
+   * El orden importa: primero el mensaje (para tener su id), después los
+   * adjuntos. Al revés no hay a qué enlazarlos. Si una subida falla, el mensaje
+   * ya está enviado y se avisa: es mejor un mensaje sin imagen que perder el
+   * texto que la persona escribió.
+   */
+  const send = useCallback(
+    async (content: string, files?: File[]) => {
+      const messageId = actions.sendMessage(conversationId, content || 'Archivo adjunto');
+      if (!files || files.length === 0) return;
+
+      for (const file of files) {
+        const uploaded = await uploadAttachment({ file, conversationId });
+        if (!uploaded.ok) {
+          setAttachError(uploaded.error);
+          continue;
+        }
+        await linkAttachment(messageId, uploaded.data);
+      }
+    },
+    [conversationId],
+  );
   const edit = useCallback(
     (id: string, content: string) => actions.editMessage(conversationId, id, content),
     [conversationId],
@@ -43,6 +67,7 @@ export function ChannelView({
   const retry = useCallback((id: string) => actions.retryMessage(conversationId, id), [conversationId]);
   const read = useCallback(() => actions.markRead(conversationId), [conversationId]);
 
+  const [attachError, setAttachError] = useState<string | null>(null);
   const isVoice = channel.type === 'voice';
 
   return (
@@ -98,19 +123,38 @@ export function ChannelView({
           </p>
         </div>
       ) : (
+        <>
+        {/* El error de subida se ve aquí: si una imagen no se pudo subir, el
+            texto ya se envió y hay que decirlo en vez de dejarlo en consola. */}
+        {attachError && (
+          <div
+            role="alert"
+            className="mx-2 sm:mx-4 mb-1 px-3 py-2 rounded-lg bg-[#F5B324]/10 border border-[#F5B324]/30 text-[11px] text-[#F5B324] flex items-center justify-between gap-2"
+          >
+            <span className="min-w-0 truncate">No se pudo subir: {attachError}</span>
+            <button
+              type="button"
+              onClick={() => setAttachError(null)}
+              className="underline flex-shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
         <MessageList
           conversationId={conversationId}
           messages={messages}
           users={users}
           title={channel.name}
           isChannel
-          onSend={send}
+          onSend={(content, files) => void send(content, files)}
           onEdit={edit}
           onDelete={remove}
           onReact={react}
           onRetry={retry}
           onRead={read}
         />
+        </>
       )}
       <span className="sr-only">Servidor {serverId}</span>
     </div>

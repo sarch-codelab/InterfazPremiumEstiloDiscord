@@ -26,6 +26,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'dm'; conversationId: string }
   | { name: 'channel'; serverId: string; channelId?: string }
+  | { name: 'join'; code: string }
   | { name: 'section'; section: SectionName }
   | { name: 'notFound'; path: string };
 
@@ -44,6 +45,12 @@ export function parseHash(hash: string): Route {
   if (parts.length === 0) return { name: 'home' };
 
   if (parts[0] === 'auth') return { name: 'auth' };
+
+  // Invitación: `#/join/ABC123`. El código va en la URL para poder pegarla en
+  // cualquier sitio; la app lo canjea cuando hay sesión.
+  if ((parts[0] === 'join' || parts[0] === 'unirse') && parts[1]) {
+    return { name: 'join', code: decodeURIComponent(parts[1]).toUpperCase() };
+  }
 
   if (parts[0] === 'dm' && parts[1]) {
     return { name: 'dm', conversationId: decodeURIComponent(parts[1]) };

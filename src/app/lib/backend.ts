@@ -387,6 +387,123 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
   );
 }
 
+/* ------------------------------- invitaciones ----------------------------- */
+
+export interface Invite {
+  code: string;
+  spaceId: string;
+  maxUses: number | null;
+  uses: number;
+  expiresAt: number | null;
+}
+
+/**
+ * Crea una invitación para un espacio.
+ *
+ * El código se genera en el cliente con `crypto.getRandomValues`: 8 caracteres
+ * de un alfabeto sin caracteres que se confunden al dictarlos (0/O, 1/I/l).
+ * La tabla tiene la `code` como clave primaria, así que una colisión no puede
+ * pisar otra invitación: falla el insert.
+ */
+export async function createInvite(input: {
+  spaceId: string;
+  createdBy: string;
+  maxUses?: number | null;
+  expiresInHours?: number | null;
+}): Promise<BackendResult<Invite>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+
+  const expiresAt =
+    input.expiresInHours && input.expiresInHours > 0
+      ? new Date(Date.now() + input.expiresInHours * 3600_000).toISOString()
+      : null;
+
+  const { data, error } = await client
+    .from('nx_invites')
+    .insert({
+      code,
+      space_id: input.spaceId,
+      created_by: input.createdBy,
+      max_uses: input.maxUses ?? null,
+      expires_at: expiresAt,
+    })
+    .select('code, space_id, max_uses, uses, expires_at')
+    .single();
+
+  if (error) return fail(messageOf(error));
+  const row = data as {
+    code: string;
+    space_id: string;
+    max_uses: number | null;
+    uses: number;
+    expires_at: string | null;
+  };
+  return ok({
+    code: row.code,
+    spaceId: row.space_id,
+    maxUses: row.max_uses,
+    uses: row.uses,
+    expiresAt: row.expires_at ? new Date(row.expires_at).getTime() : null,
+  });
+}
+
+/**
+ * Canjea una invitación. Devuelve el id del espacio al que se entró.
+ *
+ * Va por RPC porque quien canjea todavía no es miembro y el RLS le impide
+ * insertarse en `nx_members`. La función `nx_redeem_invite` corre como
+ * `security definer` y hace las tres cosas juntas: comprobar, dar de alta y
+ * contar el uso.
+ */
+export async function redeemInvite(code: string): Promise<BackendResult<string>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client.rpc('nx_redeem_invite', { p_code: code.trim().toUpperCase() });
+  if (error) return fail(messageOf(error));
+
+  const row = (Array.isArray(data) ? data[0] : data) as { space_id: string | null; error: string | null } | null;
+  if (!row) return fail('La invitación no devolvió nada');
+  if (row.error) return fail(row.error);
+  if (!row.space_id) return fail('La invitación no es válida');
+  return ok(row.space_id);
+}
+
+/** Invitaciones de un espacio, para poder revocarlas. */
+export async function fetchInvites(spaceId: string): Promise<BackendResult<Invite[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { data, error } = await client
+    .from('nx_invites')
+    .select('code, space_id, max_uses, uses, expires_at')
+    .eq('space_id', spaceId)
+    .order('created_at', { ascending: false });
+  if (error) return fail(messageOf(error));
+  return ok(
+    (data ?? []).map((row) => ({
+      code: String(row.code),
+      spaceId: String(row.space_id),
+      maxUses: row.max_uses as number | null,
+      uses: Number(row.uses),
+      expiresAt: row.expires_at ? new Date(String(row.expires_at)).getTime() : null,
+    })),
+  );
+}
+
+/** Revoca (borra) una invitación. */
+export async function revokeInvite(code: string): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { error } = await client.from('nx_invites').delete().eq('code', code);
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
 /**
  * Crea el espacio del usuario y sus canales base.
  *

@@ -13,7 +13,9 @@ import {
   Trash2,
   AlertCircle,
   MoreHorizontal,
+  X,
 } from 'lucide-react';
+import { humanSize, MAX_BYTES } from '../../lib/attachments';
 import type { Message, User } from '../../types';
 import { OWN_USER_ID } from '../../store/seed';
 import { Avatar } from '../Avatar';
@@ -33,7 +35,7 @@ interface MessageListProps {
   /** Nombre del canal o del usuario, para el estado vacío. */
   title: string;
   isChannel: boolean;
-  onSend: (content: string) => void;
+  onSend: (content: string, files?: File[]) => void;
   onEdit: (id: string, content: string) => void;
   onDelete: (id: string) => void;
   onReact: (messageId: string, emoji: string) => void;
@@ -48,7 +50,7 @@ export function MessageList({
   conversationId,
   title,
   isChannel,
-  onSend,
+  onSend: sendRaw,
   onEdit,
   onDelete,
   onReact,
@@ -60,6 +62,10 @@ export function MessageList({
   const [editDraft, setEditDraft] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [showEmoji, setShowEmoji] = useState(false);
+  /** Archivos elegidos y todavía no enviados. Se pueden quitar antes de mandar. */
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -103,11 +109,14 @@ export function MessageList({
 
   const submit = useCallback(() => {
     const text = draft.trim();
-    if (!text) return;
-    onSend(text);
+    // Se puede enviar solo un archivo, sin texto: obligar a escribir algo para
+    // mandar una captura es una fricción que nadie espera.
+    if (!text && pendingFiles.length === 0) return;
+    sendRaw(text, pendingFiles.length > 0 ? pendingFiles : undefined);
     setDraft('');
+    setPendingFiles([]);
     inputRef.current?.focus();
-  }, [draft, onSend]);
+  }, [draft, pendingFiles, sendRaw]);
 
   const onInputKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -415,13 +424,59 @@ export function MessageList({
       {/* Composer */}
       <div className="px-2 sm:px-4 pb-3 sm:pb-4 pt-1">
         <div className="bg-(--app-bg-2) rounded-xl border border-white/10 px-2 sm:px-3 py-2 focus-within:border-[#7C3AED]/50 transition-colors">
+          {pendingFiles.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5 mb-2 pl-1" aria-label="Archivos por enviar">
+              {pendingFiles.map((file, index) => (
+                <li
+                  key={`${file.name}-${index}`}
+                  className="flex items-center gap-1 pl-2 pr-1 py-1 rounded-md bg-(--app-bg-1) border border-white/10 text-[11px] text-(--app-text)/80"
+                >
+                  <span className="max-w-32 truncate">{file.name}</span>
+                  <span className="text-(--app-text)/40">{humanSize(file.size)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== index))}
+                    aria-label={`Quitar ${file.name}`}
+                    className="p-0.5 rounded hover:bg-white/10 text-(--app-text)/60"
+                  >
+                    <X className="w-3 h-3" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {attachError && (
+            <p role="alert" className="mb-2 pl-1 text-[11px] text-[#F5B324]">
+              {attachError}
+            </p>
+          )}
           <div className="flex items-end gap-1 sm:gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,application/pdf"
+              onChange={(e) => {
+                const chosen = Array.from(e.target.files ?? []);
+                // Se acumulan y se filtran por tamaño aquí, antes de subir: el
+                // límite del servidor es de 10 MB y decírselo al elegir el
+                // archivo es más útil que fallar al enviar.
+                const valid = chosen.filter((f) => f.size <= MAX_BYTES);
+                const rejected = chosen.length - valid.length;
+                setPendingFiles((prev) => [...prev, ...valid].slice(0, 5));
+                if (rejected > 0) setAttachError(`${rejected} archivo(s) pasan de 10 MB y se ignoraron`);
+                else setAttachError(null);
+                e.target.value = '';
+              }}
+              className="sr-only"
+              aria-label="Adjuntar archivos"
+            />
             <button
               type="button"
-              aria-label="Adjuntar archivo (próximamente)"
-              disabled
-              title="Adjuntar archivo (próximamente)"
-              className="p-2 rounded-md text-(--app-text)/40 disabled:pointer-events-none"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Adjuntar archivo"
+              title="Adjuntar archivo"
+              className="p-2 rounded-md text-(--app-text)/60 hover:text-(--app-text) hover:bg-(--app-bg-3)/60 transition-colors"
             >
               <Plus className="w-5 h-5" aria-hidden />
             </button>
@@ -450,7 +505,7 @@ export function MessageList({
             <button
               type="button"
               onClick={submit}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() && pendingFiles.length === 0}
               aria-label="Enviar mensaje"
               className="p-2 rounded-md bg-[#7C3AED] text-white hover:bg-[#6B2ED6] disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >

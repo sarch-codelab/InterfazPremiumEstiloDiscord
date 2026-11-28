@@ -563,3 +563,219 @@ alter publication supabase_realtime add table public.nx_matches;
 -- select 'Valorant LATAM', 'valorant-latam', 'V', '#FF4655', 'Valorant', id
 -- from public.nx_profiles limit 1;
 -- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- 9. INVITACIONES
+--
+-- Antes "Copiar invitación" copiaba un enlace a `#/c/<space>/<channel>`: el id
+-- del servidor. Servía para abrir un canal, no para entrar, y cualquiera con
+-- ese id entraba sin permiso. Una invitación es un código aparte, revocable y
+-- con fecha de caducidad, que hace exactamente una cosa: darte de alta como
+-- miembro.
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_invites (
+  code        text primary key,
+  space_id    uuid not null references public.nx_spaces(id) on delete cascade,
+  -- Quién la creó. Si borra su cuenta, la invitación se va con él.
+  created_by  uuid references auth.users(id) on delete cascade,
+  -- Usos máximos; null = sin límite.
+  max_uses    integer check (max_uses is null or max_uses > 0),
+  uses        integer not null default 0,
+  -- Caducidad; null = no caduca.
+  expires_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists nx_invites_space_idx on public.nx_invites (space_id);
+
+alter table public.nx_invites enable row level security;
+
+-- Solo quien pertenece al espacio ve sus invitaciones (para poder gestionarlas).
+drop policy if exists nx_invites_read on public.nx_invites;
+create policy nx_invites_read on public.nx_invites
+  for select to authenticated
+  using (public.nx_is_space_member(space_id, auth.uid()));
+
+-- Crear: solo miembros del espacio, y solo a su nombre.
+drop policy if exists nx_invites_insert on public.nx_invites;
+create policy nx_invites_insert on public.nx_invites
+  for insert to authenticated
+  with check (
+    created_by = auth.uid()
+    and public.nx_is_space_member(space_id, auth.uid())
+  );
+
+-- Revocar: quien la creó o el dueño del espacio.
+drop policy if exists nx_invites_delete on public.nx_invites;
+create policy nx_invites_delete on public.nx_invites
+  for delete to authenticated
+  using (
+    created_by = auth.uid()
+    or public.nx_is_space_owner(space_id, auth.uid())
+  );
+
+-- El contador de usos no lo escribe el cliente: lo incrementa la función de
+-- canje, que corre como `security definer`. Si se dejara al cliente, cualquiera
+-- podría ponerlo a cero y reutilizar una invitación agotada.
+
+-- ---------------------------------------------------------------------------
+-- Canjear una invitación.
+--
+-- Va en una función por tres motivos:
+--  1. Quien canjea NO es miembro todavía, así que el RLS le impide insertarse
+--     en `nx_members`. Sin `security definer` esto es imposible.
+--  2. Hay que leer la invitación y comprobar caducidad y usos de forma atómica.
+--  3. El incremento de `uses` y el alta del miembro tienen que ir juntos o
+--     ninguno.
+--
+-- Devuelve el id del espacio y un motivo si no se pudo.
+-- ---------------------------------------------------------------------------
+create or replace function public.nx_redeem_invite(p_code text)
+returns table (space_id uuid, error text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_invite public.nx_invites;
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    return query select null::uuid, 'Sin sesión'::text;
+    return;
+  end if;
+
+  -- FOR UPDATE: dos personas canjeando el último uso a la vez no pueden pasar
+  -- las dos. Sin esto, una invitación de un solo uso se usaría dos veces.
+  select * into v_invite
+  from public.nx_invites
+  where code = p_code
+  for update;
+
+  if not found then
+    return query select null::uuid, 'La invitación no existe'::text;
+    return;
+  end if;
+
+  if v_invite.expires_at is not null and v_invite.expires_at < now() then
+    return query select null::uuid, 'La invitación caducó'::text;
+    return;
+  end if;
+
+  if v_invite.max_uses is not null and v_invite.uses >= v_invite.max_uses then
+    return query select null::uuid, 'La invitación ya no tiene usos'::text;
+    return;
+  end if;
+
+  -- Ya dentro: se devuelve el espacio sin gastar un uso. Entrar dos veces no
+  -- debe consumir la invitación de nadie.
+  if exists (
+    select 1 from public.nx_members
+    where nx_members.space_id = v_invite.space_id and nx_members.user_id = v_uid
+  ) then
+    return query select v_invite.space_id, null::text;
+    return;
+  end if;
+
+  insert into public.nx_members (space_id, user_id, role)
+  values (v_invite.space_id, v_uid, 'member');
+
+  update public.nx_invites
+  set uses = uses + 1
+  where code = p_code;
+
+  return query select v_invite.space_id, null::text;
+end;
+$$;
+
+-- Que un recién llegado pueda ver el espacio al que acaba de entrar. Sin esto,
+-- canjea la invitación y la app no tiene nombre ni canales que enseñar.
+drop policy if exists nx_spaces_read_joined on public.nx_spaces;
+create policy nx_spaces_read_joined on public.nx_spaces
+  for select to authenticated
+  using (public.nx_is_space_member(id, auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- 10. ADJUNTOS
+--
+-- El binario vive en Storage (bucket privado `attachments`); esta tabla guarda
+-- solo la referencia y los metadatos. La ruta lleva el id del mensaje delante
+-- para que la política de Storage pueda comprobarla sin una consulta extra.
+--
+-- La vista previa se pide por `createSignedUrl`: el bucket es privado, así que
+-- un enlace filtrado no sirve para nadie que no tenga sesión.
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_attachments (
+  id            uuid primary key default gen_random_uuid(),
+  message_id    uuid not null references public.nx_messages(id) on delete cascade,
+  -- Ruta dentro del bucket: `<conversation_id>/<uuid>-<nombre>`.
+  path          text not null,
+  name          text not null,
+  mime          text not null,
+  size_bytes    integer not null check (size_bytes > 0),
+  -- Dimensiones si es imagen/vídeo: evita el salto de layout al cargar.
+  width         integer,
+  height        integer,
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists nx_attachments_message_idx
+  on public.nx_attachments (message_id);
+
+alter table public.nx_attachments enable row level security;
+
+-- Se ven si puedes ver el mensaje: misma regla que `nx_messages`.
+drop policy if exists nx_attachments_read on public.nx_attachments;
+create policy nx_attachments_read on public.nx_attachments
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.nx_messages m
+      where m.id = message_id
+        and public.nx_is_space_member(m.space_id, auth.uid())
+    )
+  );
+
+drop policy if exists nx_attachments_insert on public.nx_attachments;
+create policy nx_attachments_insert on public.nx_attachments
+  for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.nx_messages m
+      where m.id = message_id
+        and m.author_id = auth.uid()
+    )
+  );
+
+-- ---------------------------------------------------------------------------
+-- 11. SUSCRIPCIONES PUSH
+--
+-- Una fila por navegador suscrito. Deliberadamente NO lleva la clave VAPID
+-- privada ni nada que permita enviar a otros: es solo el destino.
+--
+-- `endpoint` es UNIQUE porque el mismo navegador puede volver a suscribirse
+-- (al borrar datos, al reinstalar). Sin la restricción se acumularían destinos
+-- muertos y cada envío tardaría más.
+-- ---------------------------------------------------------------------------
+create table if not exists public.nx_push_subscriptions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  endpoint    text not null unique,
+  p256dh      text not null,
+  auth        text not null,
+  user_agent  text,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists nx_push_user_idx
+  on public.nx_push_subscriptions (user_id);
+
+alter table public.nx_push_subscriptions enable row level security;
+
+-- Cada quien gestiona solo las suyas. El servidor de push usa la clave de
+-- servicio, que no pasa por RLS.
+drop policy if exists nx_push_own on public.nx_push_subscriptions;
+create policy nx_push_own on public.nx_push_subscriptions
+  for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());

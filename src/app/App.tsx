@@ -29,11 +29,12 @@ import { SafetyView } from './components/safety/SafetyView';
 import { PerformanceView } from './components/perf/PerformanceView';
 import { AuthDialog } from './components/auth/AuthDialog';
 import { AuthPage } from './components/auth/AuthPage';
+import { JoinScreen } from './components/JoinScreen';
 import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
 import { safeGetItem, setBackendSession } from './store/store';
 import { player } from './lib/audio';
-import { getSyncState, subscribeSync } from './lib/sync';
+import { getSyncState, rememberAccount, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
 
 const SIDEBAR_MIN = 220;
@@ -110,6 +111,7 @@ export default function App() {
         // base se quedaba vacía para siempre.
         setBackendSession(Boolean(user));
         if (user) {
+          rememberAccount(user);
           void pullAll();
         } else {
           setBackendSession(false);
@@ -123,6 +125,7 @@ export default function App() {
     void onAuthChange((user) => {
       if (!alive) return;
       setAccount(user);
+      rememberAccount(user);
       setBackendSession(Boolean(user));
       if (user) void pullAll();
     }).then((fn) => {
@@ -425,11 +428,43 @@ export default function App() {
    * Antes se pintaba el login con la barra en `#/`: parecía que la app te
    * llevaba al inicio sin dejar entrar, y al recargar se perdía la intención.
    * Va en un efecto y no en el render porque navegar es un efecto secundario.
+   *
+   * Excepción: `#/join/<código>`. Ahí la persona tiene que poder crear cuenta
+   * sin perder la invitación, así que no se la manda a `#/auth`.
+   *
+   * Tiene que ir **antes** de cualquier `return` temprano: un hook detrás de un
+   * return condicional rompe el orden de hooks de React.
    */
   useEffect(() => {
     if (!sessionResolved || account) return;
-    if (route.name !== 'auth') navigate({ name: 'auth' });
+    if (route.name === 'auth' || route.name === 'join') return;
+    navigate({ name: 'auth' });
   }, [sessionResolved, account, route.name]);
+
+  /**
+   * Una invitación funciona **sin sesión**.
+   *
+   * Si alguien recibe el enlace y no tiene cuenta, tiene que poder crearla y
+   * volver: por eso esta ruta se pinta antes del gate de autenticación, y el
+   * hash se conserva mientras se registra. Antes, el gate mandaba a `#/auth` y
+   * la invitación se perdía.
+   */
+  if (route.name === 'join' && sessionResolved) {
+    if (!account) {
+      // No hace falta recargar: `onAuthChange` (más arriba) ya pone la cuenta
+      // cuando Supabase confirma el registro. Este render se vuelve a hacer y
+      // cae en el `JoinScreen` de abajo, que canjea la invitación.
+      return <AuthPage onAuthenticated={() => undefined} />;
+    }
+    return (
+      <JoinScreen
+        code={route.code}
+        onJoined={() => {
+          navigate({ name: 'home' });
+        }}
+      />
+    );
+  }
 
   if (!sessionResolved || needsAuth || route.name === 'auth') {
     // Con sesión abierta, `#/auth` no tiene sentido: se manda al inicio.

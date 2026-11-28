@@ -7,6 +7,7 @@ import {
   sendRemoteMessage,
   currentSession,
   type RemoteMessage,
+  type RemoteUser,
 } from './backend';
 import { isBackendConfigured } from './supabaseClient';
 import { getState, hasBackendSession, mergeRemote, setProfileFromAccount } from '../store/store';
@@ -57,6 +58,23 @@ function primarySpace(servers: Server[]): Server | undefined {
  * de canal se conserva tal cual (`c-anal-general`), así que el mapa de mensajes
  * ya está indexado por la misma clave que usa la UI.
  */
+/**
+ * La cuenta con la que se está ahora mismo, o `null`.
+ *
+ * Existe para que la interfaz no tenga que importar `currentSession` desde el
+ * backend solo para saber su propio id: hay una única fuente de verdad sobre
+ * quién eres y vive aquí.
+ */
+let cachedAccount: RemoteUser | null = null;
+
+export function getAccount(): RemoteUser | null {
+  return cachedAccount;
+}
+
+export function rememberAccount(user: RemoteUser | null): void {
+  cachedAccount = user;
+}
+
 export async function pullAll(): Promise<boolean> {
   if (!isBackendConfigured() || !hasBackendSession()) {
     set('off');
@@ -66,6 +84,7 @@ export async function pullAll(): Promise<boolean> {
   set('syncing');
   try {
     const session = await currentSession();
+    cachedAccount = session;
 
     // El perfil sale de la cuenta real (Discord o correo), no de un nombre
     // escrito a mano. `JohnDoe` venía del estado sembrado y se quedaba ahí
@@ -142,6 +161,32 @@ export async function pullAll(): Promise<boolean> {
     set('error', (error as Error).message);
     return false;
   }
+}
+
+/**
+ * Vuelve a leer los espacios del usuario y sus canales.
+ *
+ * Se usa al canjear una invitación: el espacio nuevo ya existe en la base, pero
+ * la interfaz no lo conoce. Se recorre lo mismo que en el arranque para que no
+ * haya dos caminos distintos de carga que se desincronicen.
+ */
+export async function reloadSpaces(): Promise<boolean> {
+  const spacesResult = await fetchSpaces();
+  if (!spacesResult.ok) {
+    set('error', spacesResult.error);
+    return false;
+  }
+
+  mergeRemote({ servers: spacesResult.data });
+
+  for (const space of spacesResult.data) {
+    const channels = await fetchChannels(space.id);
+    if (!channels.ok) continue;
+    if (channels.data.length > 0) mergeRemote({ channels: { [space.id]: channels.data } });
+  }
+
+  set('ready');
+  return true;
 }
 
 /**
