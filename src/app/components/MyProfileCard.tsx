@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Check, Pencil, X } from 'lucide-react';
+import { Check, LogOut, Pencil, X } from 'lucide-react';
 import { useAppState, actions } from '../store/store';
+import { signOut } from '../lib/backend';
 import { OWN_USER_ID } from '../store/seed';
 import { Avatar } from './Avatar';
 import { IconButton } from './ui/IconButton';
@@ -13,6 +14,7 @@ export function MyProfileCard() {
   const me = state.users[OWN_USER_ID];
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(state.profile.name);
+  const [signingOut, setSigningOut] = useState(false);
 
   const save = () => {
     const clean = name.trim();
@@ -111,6 +113,28 @@ export function MyProfileCard() {
               Diseñando y construyendo interfaces premium. Este perfil se guarda en tu navegador.
             </p>
           </div>
+
+          {/* Salida de la cuenta.
+              Se añade aquí, además de en Ajustes, porque es donde se busca:
+              uno hace clic en su propio nombre para salir. Al cerrar sesión
+              la app vuelve a la pantalla de acceso (el gate depende de la
+              sesión), así que no se queda nadie dentro. */}
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={async () => {
+              setSigningOut(true);
+              await signOut();
+              // La suscripción de sesión de la app se encarga de desmontar;
+              // recargar garantiza un estado limpio aunque el evento falle.
+              window.location.hash = '#/auth';
+              window.location.reload();
+            }}
+            className="mt-2 w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-white/10 text-sm text-(--app-text)/70 hover:text-[#F04452] hover:border-[#F04452]/40 hover:bg-[#F04452]/10 transition-colors disabled:opacity-50"
+          >
+            <LogOut className="w-4 h-4" aria-hidden />
+            {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+          </button>
         </div>
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>

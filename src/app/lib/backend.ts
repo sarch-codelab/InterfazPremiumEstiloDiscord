@@ -104,11 +104,25 @@ export function initialsOf(name: string): string {
 /* Autenticación                                                              */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Crea la cuenta.
+ *
+ * La edad se pide porque el producto dice ser para mayores de 13 y la base
+ * guarda el tramo (`age_bracket`). Antes el texto legal prometía una
+ * verificación que no existía: una afirmación falsa en pantalla.
+ *
+ * Se comprueba aquí además de en el formulario porque esta función es la
+ * puerta real: si alguien la llama sin edad, no se crea la cuenta.
+ */
 export async function signUpWithEmail(
   email: string,
   password: string,
   displayName: string,
+  age: number,
 ): Promise<BackendResult<{ needsConfirmation: boolean }>> {
+  if (!Number.isInteger(age) || age < 13 || age > 120) {
+    return fail('RYVAK es para mayores de 13 años.');
+  }
   if (!isBackendConfigured()) return fail('Backend no configurado');
   const client = await getClient();
   if (!client) return fail('No se pudo cargar el cliente de backend');
@@ -117,7 +131,14 @@ export async function signUpWithEmail(
   const { data, error } = await client.auth.signUp({
     email,
     password,
-    options: { data: { display_name: displayName, handle: toHandle(displayName || email) } },
+    options: {
+      data: {
+        display_name: displayName,
+        handle: toHandle(displayName || email),
+        // El trigger nx_handle_new_user lee `age` y calcula el tramo.
+        age,
+      },
+    },
   });
   if (error) return fail(messageOf(error));
   // Con confirmación de correo activada no hay sesión todavía.
@@ -163,6 +184,17 @@ export async function signInWithProvider(
   return ok({ redirect: true as const });
 }
 
+/**
+ * Enlace mágico por correo.
+ *
+ * Se retiró del producto en producción. El motivo no es técnico: un enlace
+ * mágico en la bandeja de entrada salta el segundo factor y es un vector de
+ * phishing conocido (basta con reenviar el correo). Con Discord como acceso
+ * principal y contraseña normal, esa superficie no compensa.
+ *
+ * Se conserva la función por si algún día se reactiva, pero **no hay UI que
+ * la llame** y no se exporta a la página de acceso.
+ */
 export async function signInWithMagicLink(email: string): Promise<BackendResult<void>> {
   if (!isBackendConfigured()) return fail('Backend no configurado');
   const client = await getClient();

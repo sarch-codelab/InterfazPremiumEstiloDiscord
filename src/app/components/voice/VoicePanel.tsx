@@ -4,6 +4,8 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Monitor,
+  MonitorOff,
   PhoneOff,
   Settings2,
   Signal,
@@ -60,6 +62,10 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
   const [transport, setTransport] = useState<'sfu' | 'mesh' | 'local'>('local');
   const [latency, setLatency] = useState<number | null>(null);
   const [peerLevels, setPeerLevels] = useState<Record<string, number>>({});
+  const [sharing, setSharing] = useState(false);
+  const [shareOwner, setShareOwner] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const screenRef = useRef<HTMLVideoElement | null>(null);
 
   const supported = isVoiceSupported();
   const remote = isBackendConfigured();
@@ -75,6 +81,10 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
       onPeers: (list, t) => {
         setPeers(list);
         setTransport(t);
+      },
+      onScreenShare: (id) => {
+        setShareOwner(id);
+        setSharing(engineRef.current?.isSharingScreen() ?? false);
       },
       onParticipantLevel: (id, l) => {
         setPeerLevels((prev) => (Math.abs((prev[id] ?? 0) - l) > 0.06 ? { ...prev, [id]: l } : prev));
@@ -152,6 +162,34 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
     const t = window.setTimeout(() => setPeak((p) => Math.max(0, p - 0.08)), 220);
     return () => clearTimeout(t);
   }, [level, peak]);
+
+  const toggleShare = async () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setShareError(null);
+    if (engine.isSharingScreen()) {
+      await engine.stopScreenShare();
+      setSharing(false);
+      return;
+    }
+    if (status !== 'connected') {
+      setShareError('Entra al canal antes de compartir.');
+      return;
+    }
+    const ok = await engine.startScreenShare();
+    setSharing(ok && engine.isSharingScreen());
+    if (!ok) setShareError('No se pudo iniciar la captura. Revisa los permisos del navegador.');
+  };
+
+  // Enganchar la pantalla entrante al <video>. Sin esto el track llega pero
+  // no se pinta en ninguna parte.
+  const incoming = engineRef.current?.getRemoteScreen() ?? null;
+  useEffect(() => {
+    const el = screenRef.current;
+    if (!el) return;
+    el.srcObject = incoming ? incoming.stream : null;
+    if (incoming) void el.play().catch(() => undefined);
+  }, [incoming?.owner, incoming]);
 
   const toggleMute = () => {
     const engine = engineRef.current;
@@ -364,7 +402,56 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
             {deafened ? <VolumeX className="w-4 h-4" aria-hidden /> : <Headphones className="w-4 h-4" aria-hidden />}
             {deafened ? 'Escuchar' : 'Ensordecer'}
           </button>
+          <button
+            type="button"
+            onClick={() => void toggleShare()}
+            aria-pressed={sharing}
+            aria-label={sharing ? 'Dejar de compartir pantalla' : 'Compartir pantalla'}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              sharing
+                ? 'bg-[#7C3AED] text-white hover:bg-[#6B2ED6]'
+                : 'bg-(--app-bg-3) text-(--app-text) hover:bg-(--app-bg-4)'
+            }`}
+          >
+            {sharing ? <MonitorOff className="w-4 h-4" aria-hidden /> : <Monitor className="w-4 h-4" aria-hidden />}
+            {sharing ? 'Detener' : 'Pantalla'}
+          </button>
         </div>
+
+        {shareError && (
+          <p role="alert" className="px-3 pb-2 text-[10px] text-[#F5B324]">{shareError}</p>
+        )}
+
+        {/* Pantalla compartida: se ve grande, encima de los controles */}
+        {shareOwner !== null && (
+          <div className="px-3 pb-3">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#9D6BFF]">
+                {shareOwner === OWN_USER_ID ? 'Tu pantalla' : 'Pantalla compartida'}
+              </span>
+              {incoming && (
+                <button
+                  type="button"
+                  className="text-[10px] text-(--app-text)/60 hover:text-(--app-text)"
+                  onClick={() => {
+                    const el = screenRef.current;
+                    if (!el) return;
+                    if (document.fullscreenElement) void document.exitFullscreen();
+                    else void el.requestFullscreen?.().catch(() => undefined);
+                  }}
+                >
+                  Pantalla completa
+                </button>
+              )}
+            </div>
+            <video
+              ref={screenRef}
+              muted
+              playsInline
+              className="w-full rounded-lg bg-black border border-white/10 aspect-video object-contain"
+            />
+          </div>
+        )}
 
         {/* Ajustes */}
         {showSettings && (
