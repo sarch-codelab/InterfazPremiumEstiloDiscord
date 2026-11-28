@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Crown, Search, Shield, X } from 'lucide-react';
 import { Popover, PopoverTrigger } from './ui/popover';
 import { UserProfileCard } from './UserProfileCard';
@@ -7,6 +7,7 @@ import { IconButton } from './ui/IconButton';
 import type { User } from '../types';
 import { OWN_USER_ID } from '../store/seed';
 import { getRemoteUserId, useAppState } from '../store/store';
+import { getConnected, onPresenceChange, type PresenceEntry } from '../lib/presence';
 
 interface MembersListProps {
   users: Record<string, User>;
@@ -17,6 +18,17 @@ export function MembersList({ users, onClose }: MembersListProps) {
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
   const state = useAppState();
+
+  /**
+   * Quién está conectado de verdad.
+   *
+   * Antes el punto verde salía de un estado fijo en el código: decía «en línea»
+   * de gente que nunca había entrado. Ahora sale del canal de presencia de
+   * Realtime. Sin sesión está vacío, y entonces nadie figura conectado: es
+   * mejor no saberlo que inventarlo.
+   */
+  const [presence, setPresence] = useState<Record<string, PresenceEntry>>(() => getConnected());
+  useEffect(() => onPresenceChange(setPresence), []);
 
   /**
    * Tu usuario siempre está en la lista, aunque el mapa todavía no lo tenga.
@@ -46,7 +58,14 @@ export function MembersList({ users, onClose }: MembersListProps) {
     };
   })();
 
-  const all = Object.values(withMe);
+  /**
+   * El estado conectado se toma de la presencia, no del `status` del usuario.
+   * Ese campo venía del ejemplo y nunca cambiaba.
+   */
+  const all = Object.values(withMe).map((user) => ({
+    ...user,
+    status: (presence[user.id]?.status ?? 'offline') as User['status'],
+  }));
   const matches = (u: User) => !query || u.name.toLowerCase().includes(query) || u.handle.includes(query);
   const online = all.filter((u) => u.status !== 'offline' && matches(u));
   const offline = all.filter((u) => u.status === 'offline' && matches(u));
@@ -128,7 +147,7 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                   <span className="flex-1 flex items-center gap-2 min-w-0">
                     <span className="text-sm font-medium text-(--app-text) truncate">
                       {member.name}
-                      {member.id === OWN_USER_ID && (
+                      {member.id === (getRemoteUserId() ?? OWN_USER_ID) && (
                         <span className="text-(--app-text)/50 font-normal"> (tú)</span>
                       )}
                     </span>
