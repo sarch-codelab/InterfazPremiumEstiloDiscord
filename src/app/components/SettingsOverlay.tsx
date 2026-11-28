@@ -26,6 +26,11 @@ import {
 } from '../lib/push';
 import { isBackendConfigured } from '../lib/supabaseClient';
 import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
+import {
+  resolveImageUrl,
+  saveProfile as saveProfileRemote,
+  uploadProfileImage,
+} from '../lib/profile';
 import { IconButton } from './ui/IconButton';
 
 interface SettingsOverlayProps {
@@ -57,12 +62,19 @@ const themeOptions: { id: ThemeId; name: string; description: string; swatches: 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
+/**
+ * Atajos que existen de verdad.
+ *
+ * La lista anterior incluía `Ctrl + K` para buscar y `↑` para editar el último
+ * mensaje. Ninguna de las dos cosas está implementada: la primera no tenía
+ * código y la segunda se hace con el menú contextual del mensaje. Prometer
+ * atajos que no responden es peor que no listarlos.
+ */
 const shortcuts = [
-  { keys: ['Ctrl', 'K'], action: 'Buscar (en el chat)' },
   { keys: ['Esc'], action: 'Cerrar menús y diálogos' },
   { keys: ['Enter'], action: 'Enviar mensaje' },
   { keys: ['Shift', 'Enter'], action: 'Salto de línea' },
-  { keys: ['↑'], action: 'Editar el último mensaje propio' },
+  { keys: ['Clic derecho'], action: 'Menú del mensaje: editar, copiar, borrar' },
 ];
 
 /**
@@ -172,8 +184,13 @@ export function SettingsOverlay({
   const [handleDraft, setHandleDraft] = useState(state.profile.handle);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Qué foto se está subiendo ahora mismo ('avatar' | 'banner'). */
+  const [photoBusy, setPhotoBusy] = useState<'avatar' | 'banner' | null>(null);
+  /** Confirmación breve tras guardar una foto. */
+  const [photoFlash, setPhotoFlash] = useState<'avatar' | 'banner' | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -200,10 +217,13 @@ export function SettingsOverlay({
   }, [isOpen, onClose]);
 
   /**
-   * Lee la imagen validando tipo y tamaño antes de convertirla a data URL.
-   * Sin estas comprobaciones un archivo de 30 MB bloquearía la pestaña.
+   * Sube avatar o banner al servidor y lo guarda en el perfil.
+   *
+   * Antes esto solo hacía `actions.updateProfile({...})`, que es memoria:
+   * la foto desaparecía al recargar y nadie más la veía. Ahora se valida el
+   * archivo, se sube al bucket y se escribe la ruta en `nx_profiles`.
    */
-  const readImage = (file: File, onLoad: (dataUrl: string) => void) => {
+  const changePhoto = async (file: File, slot: 'avatar' | 'banner') => {
     setError(null);
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setError('Formato no admitido. Usa PNG, JPG, WEBP o GIF.');
@@ -213,22 +233,88 @@ export function SettingsOverlay({
       setError(`La imagen pesa ${(file.size / 1024 / 1024).toFixed(1)} MB. El máximo es 3 MB.`);
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => onLoad(reader.result as string);
-    reader.onerror = () => setError('No se pudo leer el archivo.');
-    reader.readAsDataURL(file);
+    if (!account?.id) {
+      // Sin sesión no hay dónde guardar: decirlo en vez de fingir que funciona.
+      setError('Inicia sesión para guardar tu foto de perfil.');
+      return;
+    }
+
+    setPhotoBusy(slot);
+    try {
+      const upload = await uploadProfileImage(account.id, file, slot);
+      if (!upload.ok) {
+        setError(`No se pudo subir la imagen: ${upload.error}`);
+        return;
+      }
+      const patch = slot === 'avatar' ? { avatarUrl: upload.data } : { bannerUrl: upload.data };
+      const saved = await saveProfileRemote({ userId: account.id, ...patch });
+      if (!saved.ok) {
+        setError(`No se pudo guardar el perfil: ${saved.error}`);
+        return;
+      }
+      // Vista firmada (el bucket es privado) para el estado en memoria.
+      const url = await resolveImageUrl(upload.data);
+      actions.updateProfile(slot === 'avatar' ? { avatar: url } : { banner: url });
+      setPhotoFlash(slot);
+      window.setTimeout(() => setPhotoFlash(null), 2500);
+    } finally {
+      setPhotoBusy(null);
+    }
   };
 
-  const saveProfile = () => {
+  /** Quita avatar o banner: borra el archivo y el campo. */
+  const removePhoto = async (slot: 'avatar' | 'banner') => {
+    setError(null);
+    if (!account?.id) {
+      actions.updateProfile(slot === 'avatar' ? { avatar: null } : { banner: null });
+      return;
+    }
+    setPhotoBusy(slot);
+    try {
+      const patch = slot === 'avatar' ? { avatarUrl: null } : { bannerUrl: null };
+      const saved = await saveProfileRemote({ userId: account.id, ...patch });
+      if (!saved.ok) {
+        setError(`No se pudo quitar la imagen: ${saved.error}`);
+        return;
+      }
+      actions.updateProfile(slot === 'avatar' ? { avatar: null } : { banner: null });
+    } finally {
+      setPhotoBusy(null);
+    }
+  };
+
+  /**
+   * Guarda nombre y usuario en `nx_profiles`.
+   *
+   * Antes solo se cambiaban en memoria y el botón decía "Guardado": al recargar
+   * volvía el nombre de la cuenta. Ahora se escribe y se avisa si falla.
+   */
+  const saveProfile = async () => {
     const name = nameDraft.trim();
     const handle = handleDraft.trim().replace(/^@/, '');
     if (!name || !handle) {
       setError('El nombre y el usuario no pueden estar vacíos.');
       return;
     }
-    actions.updateProfile({ name, handle });
-    setSavedFlash(true);
-    window.setTimeout(() => setSavedFlash(false), 1600);
+    if (!/^[a-z0-9._-]{3,24}$/i.test(handle)) {
+      setError('El usuario debe tener entre 3 y 24 caracteres: letras, números, punto, guion o guion bajo.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      if (account?.id) {
+        const saved = await saveProfileRemote({ userId: account.id, displayName: name, handle });
+        if (!saved.ok) {
+          setError(`No se pudo guardar: ${saved.error}`);
+          return;
+        }
+      }
+      actions.updateProfile({ name, handle });
+      setSavedFlash(true);
+      window.setTimeout(() => setSavedFlash(false), 1600);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -298,7 +384,12 @@ export function SettingsOverlay({
             </IconButton>
           </header>
 
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-thin">
+          {/* data-settings-panel: la prueba comprueba que ninguna categoría
+              del menú deja este panel vacío. */}
+          <div
+            data-settings-panel
+            className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-thin"
+          >
             {error && (
               <div role="alert" className="mb-4 px-3 py-2 rounded-lg bg-[#F04452]/15 border border-[#F04452]/40 text-sm text-[#ff8a8d]">
                 {error}
@@ -315,25 +406,39 @@ export function SettingsOverlay({
                       <div className="w-full h-full bg-gradient-to-r from-[#7C3AED] via-[#A3F51E] to-[#F5B324] opacity-60" aria-hidden />
                     )}
                     <div className="absolute bottom-2 right-2 flex gap-2">
-                      <label className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1.5">
+                      <label
+                        className={`px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 ${
+                          photoBusy ? 'pointer-events-none opacity-60' : 'cursor-pointer'
+                        }`}
+                      >
                         <Upload className="w-3.5 h-3.5" aria-hidden />
-                        Cambiar banner
+                        {photoBusy === 'banner' ? 'Subiendo…' : 'Cambiar banner'}
                         <input
                           type="file"
                           accept={ACCEPTED_TYPES.join(',')}
                           className="sr-only"
+                          disabled={photoBusy !== null}
                           onChange={(e) => {
                             const file = e.target.files?.[0];
-                            if (file) readImage(file, (url) => actions.updateProfile({ banner: url }));
+                            if (file) void changePhoto(file, 'banner');
                             e.target.value = '';
                           }}
                         />
                       </label>
+                      {photoFlash === 'banner' && (
+                        <span
+                          role="status"
+                          className="px-2 py-1.5 bg-[#A3F51E]/20 border border-[#A3F51E]/40 text-[#A3F51E] text-xs rounded-md flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden /> Guardado
+                        </span>
+                      )}
                       {state.profile.banner && (
                         <button
                           type="button"
-                          onClick={() => actions.updateProfile({ banner: null })}
-                          className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md"
+                          onClick={() => void removePhoto('banner')}
+                          disabled={photoBusy !== null}
+                          className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md disabled:opacity-60"
                         >
                           Quitar
                         </button>
@@ -358,9 +463,10 @@ export function SettingsOverlay({
                             accept={ACCEPTED_TYPES.join(',')}
                             className="sr-only"
                             aria-label="Cambiar avatar"
+                            disabled={photoBusy !== null}
                             onChange={(e) => {
                               const file = e.target.files?.[0];
-                              if (file) readImage(file, (url) => actions.updateProfile({ avatar: url }));
+                              if (file) void changePhoto(file, 'avatar');
                               e.target.value = '';
                             }}
                           />
@@ -369,8 +475,9 @@ export function SettingsOverlay({
                       {state.profile.avatar && (
                         <button
                           type="button"
-                          onClick={() => actions.updateProfile({ avatar: null })}
-                          className="mb-2 text-xs px-2 py-1 rounded bg-(--app-bg-3) text-(--app-text)/80 hover:bg-(--app-bg-4) flex items-center gap-1"
+                          onClick={() => void removePhoto('avatar')}
+                          disabled={photoBusy !== null}
+                          className="mb-2 text-xs px-2 py-1 rounded bg-(--app-bg-3) disabled:opacity-60 text-(--app-text)/80 hover:bg-(--app-bg-4) flex items-center gap-1"
                         >
                           <Trash2 className="w-3 h-3" aria-hidden /> Quitar avatar
                         </button>
@@ -417,11 +524,12 @@ export function SettingsOverlay({
                   </button>
                   <button
                     type="button"
-                    onClick={saveProfile}
-                    className="px-4 py-2 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916] flex items-center gap-1.5"
+                    onClick={() => void saveProfile()}
+                    disabled={savingProfile}
+                    className="px-4 py-2 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916] disabled:opacity-60 disabled:pointer-events-none flex items-center gap-1.5"
                   >
                     {savedFlash ? <Check className="w-4 h-4" aria-hidden /> : null}
-                    {savedFlash ? 'Guardado' : 'Guardar cambios'}
+                    {savingProfile ? 'Guardando…' : savedFlash ? 'Guardado' : 'Guardar cambios'}
                   </button>
                 </div>
                 <p role="status" className="sr-only">
@@ -471,10 +579,10 @@ export function SettingsOverlay({
                 </section>
 
                 <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
-                  <h3 className="font-semibold text-(--app-text) mb-1">Datos locales</h3>
+                  <h3 className="font-semibold text-(--app-text) mb-1">Restablecer</h3>
                   <p className="text-sm text-(--app-text)/70 mb-3">
-                    Todo (perfil, canales, mensajes) se guarda sólo en este navegador. Puedes
-                    restablecer la demo a su estado original.
+                    Esto solo afecta a este navegador: borra lo guardado en local y vuelve a
+                    cargar desde el servidor. Tus datos de la cuenta no se tocan.
                   </p>
                   <button
                     type="button"
@@ -494,10 +602,23 @@ export function SettingsOverlay({
 
             {category === 2 && <NotificationsSection />}
             {category === 3 && (
-              <Section
-                title="Privacidad"
-                text="Los datos nunca salen de tu navegador: no hay servidor ni analítica. Puedes borrarlos desde Apariencia → Datos locales."
-              />
+              <div className="max-w-2xl space-y-4">
+                <Section
+                  title="Privacidad"
+                  text="Tu cuenta, tus espacios y tus mensajes se guardan en el servidor de la app para que los vean los demás miembros. No hay analítica ni rastreadores de terceros."
+                />
+                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10 space-y-3">
+                  <h3 className="font-semibold text-(--app-text)">Qué se guarda</h3>
+                  <ul className="text-sm text-(--app-text)/70 space-y-1.5 list-disc pl-5">
+                    <li>Cuenta: correo, nombre visible y usuario.</li>
+                    <li>Contenido: mensajes, canales y espacios a los que perteneces.</li>
+                    <li>Fotos: avatar y banner, en un bucket privado; solo se muestra a miembros con sesión.</li>
+                  </ul>
+                  <p className="text-xs text-(--app-text)/55">
+                    En este navegador solo se recuerda la sesión y el tema elegido.
+                  </p>
+                </div>
+              </div>
             )}
 
             {category === 4 && (
@@ -521,6 +642,55 @@ export function SettingsOverlay({
                   ))}
                 </ul>
               </section>
+            )}
+
+            {/* Esta categoría existía en el menú pero no tenía contenido: se
+                pulsaba y no pasaba nada. */}
+            {category === 5 && (
+              <div className="max-w-2xl space-y-4">
+                <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Comportamiento</h3>
+                  <p className="text-sm text-(--app-text)/70 mb-4">
+                    Cómo se escriben y se envían los mensajes.
+                  </p>
+                  <ul className="text-sm text-(--app-text)/80 space-y-2.5">
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
+                      <span>
+                        <strong>Enter</strong> envía, <strong>Shift + Enter</strong> hace salto de línea.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
+                      <span>
+                        Tus mensajes se pueden editar o borrar desde su menú contextual
+                        (clic derecho).
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
+                      <span>
+                        Se admiten hasta <strong>5 adjuntos</strong> por mensaje, 10 MB cada uno.
+                        Las fotos se recomprimen antes de subirse.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
+                      <span>
+                        Al entrar a un canal se cargan los <strong>últimos 50 mensajes</strong>.
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+                <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Formato</h3>
+                  <p className="text-sm text-(--app-text)/70">
+                    Los mensajes se muestran tal cual se escriben, sin markdown: no hay
+                    negrita ni cursiva. Sí se detectan los enlaces, que se abren en una
+                    pestaña con un aviso previo.
+                  </p>
+                </section>
+              </div>
             )}
 
             {category === 6 && (
