@@ -1,6 +1,30 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  --app-bg-1: #0d0d0d;
+  --app-bg-2: #1a1a1a;
+  --app-bg-3: #2b2b2b;
+  --app-bg-4: #3a3a3a;
+  --app-text: #ededed;
+}
+
+body[data-theme="deep"] {
+  --app-bg-1: #000000;
+  --app-bg-2: #0a0a0a;
+  --app-bg-3: #151515;
+  --app-bg-4: #1f1f1f;
+  --app-text: #ededed;
+}
+
+body[data-theme="gray"] {
+  --app-bg-1: #202225;
+  --app-bg-2: #2b2d31;
+  --app-bg-3: #383a40;
+  --app-bg-4: #43454b;
+  --app-text: #ededed;
+}
+
+:root {
   --font-size: 16px;
   --background: #ffffff;
   --foreground: oklch(0.145 0 0);
@@ -190,12 +214,12 @@
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #2B2B2B;
+    background: var(--app-bg-3);
     border-radius: 4px;
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: #3A3A3A;
+    background: var(--app-bg-4);
   }
 
   .scrollbar-track-transparent::-webkit-scrollbar-track {
@@ -221,6 +245,19 @@
       opacity: 1;
       transform: scale(1);
     }
+  }
+
+  @keyframes loading-bar {
+    0% {
+      transform: translateX(-150%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+
+  .animate-loading-bar {
+    animation: loading-bar 1.2s ease-in-out infinite;
   }
 
   .animate-in {

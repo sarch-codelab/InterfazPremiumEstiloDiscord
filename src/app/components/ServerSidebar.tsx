@@ -1,29 +1,52 @@
+import { useState } from 'react';
 import { Plus, Home } from 'lucide-react';
 
 interface Server {
   id: string;
   name: string;
   icon: string;
-  active?: boolean;
+}
+
+interface ServerSidebarProps {
+  activeView: 'home' | 'server';
+  onHomeClick: () => void;
+  onServerClick: () => void;
 }
 
 const servers: Server[] = [
-  { id: '1', name: 'Home', icon: 'H', active: true },
-  { id: '2', name: 'Gaming', icon: 'G' },
-  { id: '3', name: 'Music', icon: 'M' },
-  { id: '4', name: 'Design', icon: 'D' },
-  { id: '5', name: 'Code', icon: 'C' },
+  { id: '1', name: 'Gaming', icon: 'G' },
+  { id: '2', name: 'Music', icon: 'M' },
+  { id: '3', name: 'Design', icon: 'D' },
+  { id: '4', name: 'Code', icon: 'C' },
 ];
 
-export function ServerSidebar() {
+export function ServerSidebar({ activeView, onHomeClick, onServerClick }: ServerSidebarProps) {
+  const [activeServer, setActiveServer] = useState(servers[0].id);
+
   return (
-    <div className="w-[72px] bg-[#0D0D0D] flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full">
+    <div className="w-[72px] bg-(--app-bg-1) flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full md:pb-16">
       {/* Home Button */}
       <div className="relative group">
-        <button className="w-12 h-12 rounded-full bg-[#5865F2] flex items-center justify-center hover:rounded-2xl transition-all duration-300 shadow-lg shadow-[#5865F2]/30 hover:shadow-[#5865F2]/50">
+        <button
+          onClick={onHomeClick}
+          aria-label="Inicio"
+          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg ${
+            activeView === 'home'
+              ? 'bg-[#5865F2] rounded-2xl shadow-[#5865F2]/50'
+              : 'bg-(--app-bg-3) hover:bg-[#5865F2] hover:rounded-2xl hover:shadow-lg hover:shadow-[#5865F2]/50'
+          }`}
+        >
           <Home className="w-6 h-6 text-white" />
         </button>
-        <div className="absolute left-0 w-1 h-10 bg-white rounded-r-full opacity-100 top-1 transition-all duration-200"></div>
+        <div
+          className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
+            activeView === 'home' ? 'h-10' : 'h-2 bg-white/70 opacity-0 group-hover:opacity-100'
+          }`}
+        ></div>
+        <div className="absolute left-[60px] top-1/2 -translate-y-1/2 px-3 py-2 bg-(--app-bg-1) text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-xl border border-white/10">
+          Inicio
+          <div className="absolute right-full top-1/2 -translate-y-1/2 border-8 border-transparent border-r-(--app-bg-1)"></div>
+        </div>
       </div>
 
       {/* Separator */}
@@ -33,34 +56,43 @@ export function ServerSidebar() {
       {servers.map((server) => (
         <div key={server.id} className="relative group">
           <button
+            onClick={() => {
+              setActiveServer(server.id);
+              onServerClick();
+            }}
+            aria-label={server.name}
             className={`w-12 h-12 rounded-full flex items-center justify-center font-semibold text-sm transition-all duration-300 ${
-              server.active
+              activeView === 'server' && activeServer === server.id
                 ? 'bg-[#5865F2] text-white rounded-2xl shadow-lg shadow-[#5865F2]/30'
-                : 'bg-[#2B2B2B] text-[#3BA55D] hover:bg-[#5865F2] hover:text-white hover:rounded-2xl hover:shadow-lg hover:shadow-[#5865F2]/20'
+                : 'bg-(--app-bg-3) text-[#3BA55D] hover:bg-[#5865F2] hover:text-white hover:rounded-2xl hover:shadow-lg hover:shadow-[#5865F2]/20'
             }`}
           >
             {server.icon}
           </button>
-          {server.active && (
-            <div className="absolute left-0 w-1 h-10 bg-white rounded-r-full top-1 transition-all duration-200"></div>
-          )}
+          <div
+            className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
+              activeView === 'server' && activeServer === server.id
+                ? 'h-10'
+                : 'h-2 bg-white/70 opacity-0 group-hover:opacity-100'
+            }`}
+          ></div>
           {/* Tooltip */}
-          <div className="absolute left-[60px] top-1/2 -translate-y-1/2 px-3 py-2 bg-[#0D0D0D] text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-xl border border-white/10">
+          <div className="absolute left-[60px] top-1/2 -translate-y-1/2 px-3 py-2 bg-(--app-bg-1) text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-xl border border-white/10">
             {server.name}
-            <div className="absolute right-full top-1/2 -translate-y-1/2 border-8 border-transparent border-r-[#0D0D0D]"></div>
+            <div className="absolute right-full top-1/2 -translate-y-1/2 border-8 border-transparent border-r-(--app-bg-1)"></div>
           </div>
         </div>
       ))}
 
       {/* Add Server Button */}
       <div className="relative group">
-        <button className="w-12 h-12 rounded-full bg-[#1A1A1A] border-2 border-[#3BA55D]/30 flex items-center justify-center hover:bg-[#3BA55D] hover:border-[#3BA55D] hover:rounded-2xl transition-all duration-300 hover:shadow-lg hover:shadow-[#3BA55D]/30 group">
+        <button className="w-12 h-12 rounded-full bg-(--app-bg-2) border-2 border-[#3BA55D]/30 flex items-center justify-center hover:bg-[#3BA55D] hover:border-[#3BA55D] hover:rounded-2xl transition-all duration-300 hover:shadow-lg hover:shadow-[#3BA55D]/30">
           <Plus className="w-6 h-6 text-[#3BA55D] group-hover:text-white transition-colors duration-300" />
         </button>
         {/* Tooltip */}
-        <div className="absolute left-[60px] top-1/2 -translate-y-1/2 px-3 py-2 bg-[#0D0D0D] text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-xl border border-white/10">
+        <div className="absolute left-[60px] top-1/2 -translate-y-1/2 px-3 py-2 bg-(--app-bg-1) text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 whitespace-nowrap z-50 shadow-xl border border-white/10">
           Añadir servidor
-          <div className="absolute right-full top-1/2 -translate-y-1/2 border-8 border-transparent border-r-[#0D0D0D]"></div>
+          <div className="absolute right-full top-1/2 -translate-y-1/2 border-8 border-transparent border-r-(--app-bg-1)"></div>
         </div>
       </div>
     </div>

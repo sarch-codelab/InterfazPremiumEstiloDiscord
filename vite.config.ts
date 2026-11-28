@@ -24,6 +24,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  server: {
+    host: true,
+    port: 5173,
+    allowedHosts: ['.ngrok-free.dev', '.loca.lt', '.trycloudflare.com'],
+  },
   resolve: {
     alias: {
       // Alias @ to the src directory
