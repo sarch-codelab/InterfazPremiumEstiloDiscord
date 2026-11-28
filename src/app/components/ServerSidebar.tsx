@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Activity, Gamepad2, Home, Plus, Shield, Swords, Trophy } from 'lucide-react';
 import type { Server } from '../types';
 import { Modal } from './ui/Modal';
+import { LogoMark } from './brand/Logo';
 
 export type RailSection = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
 
@@ -41,11 +42,11 @@ export function ServerSidebar({
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const sections: { id: RailSection; label: string; icon: typeof Swords; color: string; badge?: number }[] = [
-    { id: 'lfg', label: 'Buscar grupo', icon: Swords, color: '#7C5CFF', badge: lfgCount },
-    { id: 'tournaments', label: 'Torneos', icon: Trophy, color: '#F0B232' },
+    { id: 'lfg', label: 'Buscar grupo', icon: Swords, color: '#7C3AED', badge: lfgCount },
+    { id: 'tournaments', label: 'Torneos', icon: Trophy, color: '#F5B324' },
     { id: 'profile', label: 'Perfil de jugador', icon: Gamepad2, color: '#FF4655' },
-    { id: 'safety', label: 'Seguridad', icon: Shield, color: '#3BA55D' },
-    { id: 'perf', label: 'Rendimiento', icon: Activity, color: '#0AC8B9' },
+    { id: 'safety', label: 'Seguridad', icon: Shield, color: '#A3F51E' },
+    { id: 'perf', label: 'Rendimiento', icon: Activity, color: '#A3F51E' },
   ];
 
   return (
@@ -53,6 +54,19 @@ export function ServerSidebar({
       aria-label="Navegación principal"
       className="w-[72px] bg-(--app-bg-1) flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16"
     >
+      {/* Marca: símbolo reconocible sin el nombre */}
+      <button
+        type="button"
+        onClick={onHomeClick}
+        aria-label="RYVAK — Inicio"
+        className="relative w-12 h-12 rounded-2xl flex items-center justify-center mb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3F51E]"
+      >
+        <LogoMark size={34} alt="" />
+        <span className="sr-only">RYVAK</span>
+      </button>
+
+      <div className="w-8 h-[2px] bg-white/10 rounded-full mb-1" aria-hidden />
+
       {/* Inicio */}
       <div className="relative group">
         <button
@@ -62,13 +76,13 @@ export function ServerSidebar({
           aria-current={activeView === 'home' && !activeSection ? 'page' : undefined}
           className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
             activeView === 'home' && !activeSection
-              ? 'bg-[#5865F2] rounded-2xl shadow-[#5865F2]/50'
-              : 'bg-(--app-bg-3) hover:bg-[#5865F2] hover:rounded-2xl'
+              ? 'bg-[#7C3AED] rounded-2xl shadow-[#7C3AED]/50'
+              : 'bg-(--app-bg-3) hover:bg-[#7C3AED] hover:rounded-2xl'
           }`}
         >
           <Home className="w-6 h-6 text-white" aria-hidden />
           {unreadTotal > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
               {unreadTotal > 9 ? '9+' : unreadTotal}
             </span>
           )}
@@ -114,7 +128,7 @@ export function ServerSidebar({
                 aria-hidden
               />
               {section.badge !== undefined && section.badge > 0 && !active && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
                   {section.badge > 9 ? '9+' : section.badge}
                 </span>
               )}
@@ -148,8 +162,8 @@ export function ServerSidebar({
               aria-current={active ? 'page' : undefined}
               className={`w-12 h-12 rounded-full flex items-center justify-center font-semibold text-sm transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                 active
-                  ? 'bg-[#5865F2] text-white rounded-2xl shadow-lg shadow-[#5865F2]/30'
-                  : 'bg-(--app-bg-3) text-white/80 hover:bg-[#5865F2] hover:rounded-2xl'
+                  ? 'bg-[#7C3AED] text-white rounded-2xl shadow-lg shadow-[#7C3AED]/30'
+                  : 'bg-(--app-bg-3) text-white/80 hover:bg-[#7C3AED] hover:rounded-2xl'
               }`}
               style={active ? undefined : { color: server.accent }}
             >
@@ -172,9 +186,9 @@ export function ServerSidebar({
           type="button"
           onClick={() => setDialogOpen(true)}
           aria-label="Añadir servidor"
-          className="w-12 h-12 rounded-full bg-(--app-bg-2) border-2 border-[#3BA55D]/40 flex items-center justify-center hover:bg-[#3BA55D] hover:border-[#3BA55D] hover:rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="w-12 h-12 rounded-full bg-(--app-bg-2) border-2 border-[#A3F51E]/40 flex items-center justify-center hover:bg-[#A3F51E] hover:border-[#A3F51E] hover:rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <Plus className="w-6 h-6 text-[#3BA55D] group-hover:text-white transition-colors" aria-hidden />
+          <Plus className="w-6 h-6 text-[#A3F51E] group-hover:text-white transition-colors" aria-hidden />
         </button>
         <Tooltip text="Añadir servidor" />
       </div>
@@ -187,7 +201,7 @@ export function ServerSidebar({
           <button
             type="button"
             onClick={() => setDialogOpen(false)}
-            className="px-4 py-2 rounded-lg bg-[#5865F2] text-white text-sm font-medium hover:bg-[#4752C4]"
+            className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-medium hover:bg-[#6B2ED6]"
           >
             Entendido
           </button>

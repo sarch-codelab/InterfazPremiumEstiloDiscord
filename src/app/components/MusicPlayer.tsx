@@ -32,7 +32,7 @@ export function MusicPlayer() {
       {/* Info de la pista */}
       <div className="flex items-center gap-2 md:gap-3 md:w-64 flex-shrink-0 min-w-0">
         <div
-          className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center shadow-lg flex-shrink-0"
+          className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center shadow-lg flex-shrink-0"
           aria-hidden
         >
           <Music className="w-5 h-5 text-white" />
@@ -61,7 +61,7 @@ export function MusicPlayer() {
             aria-pressed={snap.shuffle}
             aria-label="Aleatorio"
             className={`hidden md:inline-flex p-2 rounded-md hover:bg-(--app-bg-3)/60 ${
-              snap.shuffle ? 'text-[#3BA55D]' : 'text-(--app-text)/60'
+              snap.shuffle ? 'text-[#A3F51E]' : 'text-(--app-text)/60'
             }`}
           >
             <Shuffle className="w-4 h-4" aria-hidden />
@@ -79,7 +79,7 @@ export function MusicPlayer() {
             onClick={player.playPause}
             disabled={snap.unavailable}
             aria-label={snap.playing ? 'Pausar' : 'Reproducir'}
-            className="w-10 h-10 bg-[#5865F2] hover:bg-[#4752C4] disabled:opacity-40 disabled:pointer-events-none rounded-full flex items-center justify-center shadow-lg transition-colors"
+            className="w-10 h-10 bg-[#7C3AED] hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none rounded-full flex items-center justify-center shadow-lg transition-colors"
           >
             {snap.playing ? (
               <Pause className="w-5 h-5 text-white" aria-hidden />
@@ -101,7 +101,7 @@ export function MusicPlayer() {
             aria-pressed={snap.repeat}
             aria-label="Repetir"
             className={`hidden md:inline-flex p-2 rounded-md hover:bg-(--app-bg-3)/60 ${
-              snap.repeat ? 'text-[#3BA55D]' : 'text-(--app-text)/60'
+              snap.repeat ? 'text-[#A3F51E]' : 'text-(--app-text)/60'
             }`}
           >
             <Repeat className="w-4 h-4" aria-hidden />
@@ -124,7 +124,7 @@ export function MusicPlayer() {
             onChange={(e) => player.seek(Number(e.target.value))}
             disabled={snap.unavailable}
             aria-valuetext={`${formatTime(snap.currentTime)} de ${formatTime(snap.duration)}`}
-            className="flex-1 h-1.5 accent-[#5865F2] cursor-pointer disabled:opacity-40"
+            className="flex-1 h-1.5 accent-[#7C3AED] cursor-pointer disabled:opacity-40"
           />
           <span className="text-[10px] md:text-xs text-(--app-text)/70 w-9 tabular-nums">
             {formatTime(snap.duration)}
@@ -135,7 +135,7 @@ export function MusicPlayer() {
           className="hidden md:block w-full h-1 bg-(--app-bg-4) rounded-full overflow-hidden -mt-2"
         >
           <div
-            className="h-full bg-gradient-to-r from-[#5865F2] to-[#3BA55D] transition-[width] duration-200"
+            className="h-full bg-gradient-to-r from-[#7C3AED] to-[#A3F51E] transition-[width] duration-200"
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -166,7 +166,7 @@ export function MusicPlayer() {
           max={100}
           value={Math.round((snap.muted ? 0 : snap.volume) * 100)}
           onChange={(e) => player.setVolume(Number(e.target.value) / 100)}
-          className="w-24 h-1.5 accent-[#5865F2] cursor-pointer"
+          className="w-24 h-1.5 accent-[#7C3AED] cursor-pointer"
         />
         <span className="text-xs text-(--app-text)/70 w-8 tabular-nums">
           {Math.round((snap.muted ? 0 : snap.volume) * 100)}%
@@ -176,9 +176,9 @@ export function MusicPlayer() {
       {snap.unavailable && (
         <div
           role="status"
-          className="absolute inset-x-0 -top-9 mx-auto w-fit flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ED4245]/20 border border-[#ED4245]/40 text-xs text-(--app-text)"
+          className="absolute inset-x-0 -top-9 mx-auto w-fit flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F04452]/20 border border-[#F04452]/40 text-xs text-(--app-text)"
         >
-          <AlertCircle className="w-3.5 h-3.5 text-[#ED4245]" aria-hidden />
+          <AlertCircle className="w-3.5 h-3.5 text-[#F04452]" aria-hidden />
           Las pistas de audio no están disponibles en este entorno.
         </div>
       )}
@@ -199,7 +199,7 @@ export function MusicPlayer() {
                   aria-current={index === snap.trackIndex}
                   className={`w-full text-left px-2 py-1.5 rounded-md text-sm flex items-center justify-between gap-2 ${
                     index === snap.trackIndex
-                      ? 'bg-[#5865F2]/25 text-(--app-text)'
+                      ? 'bg-[#7C3AED]/25 text-(--app-text)'
                       : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60'
                   }`}
                 >

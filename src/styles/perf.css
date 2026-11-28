@@ -37,7 +37,7 @@ html[data-perf='max'] .perf-decoration {
 
 /* El foco visible SÍ se mantiene: es accesibilidad, no decoración. */
 html[data-perf='max'] *:focus-visible {
-  outline: 2px solid #7c5cff !important;
+  outline: 2px solid #a3f51e !important;
   outline-offset: 2px !important;
 }
 

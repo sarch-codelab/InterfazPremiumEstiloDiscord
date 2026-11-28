@@ -33,7 +33,7 @@ export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
           <button
             type="button"
             aria-label={`Abrir tu perfil, ${me.name}`}
-            className="relative flex-1 min-w-0 flex items-center gap-3 px-2 py-1.5 -mx-2 rounded-lg text-left hover:bg-(--app-bg-3)/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2]"
+            className="relative flex-1 min-w-0 flex items-center gap-3 px-2 py-1.5 -mx-2 rounded-lg text-left hover:bg-(--app-bg-3)/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           >
             <Avatar
               initials={state.profile.name.slice(0, 2).toUpperCase()}
@@ -60,7 +60,7 @@ export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
           aria-pressed={!micOn}
           aria-label={micOn ? 'Silenciar micrófono' : 'Activar micrófono'}
           className={`w-9 h-9 rounded-md flex items-center justify-center transition-colors ${
-            muted ? 'bg-[#ED4245] text-white' : 'text-(--app-text)/70 hover:bg-(--app-bg-3)'
+            muted ? 'bg-[#F04452] text-white' : 'text-(--app-text)/70 hover:bg-(--app-bg-3)'
           }`}
         >
           {muted ? <MicOff className="w-4 h-4" aria-hidden /> : <Mic className="w-4 h-4" aria-hidden />}
@@ -71,7 +71,7 @@ export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
           aria-pressed={deafened}
           aria-label={deafened ? 'Activar auriculares' : 'Silenciar auriculares'}
           className={`w-9 h-9 rounded-md flex items-center justify-center transition-colors ${
-            deafened ? 'bg-[#ED4245] text-white' : 'text-(--app-text)/70 hover:bg-(--app-bg-3)'
+            deafened ? 'bg-[#F04452] text-white' : 'text-(--app-text)/70 hover:bg-(--app-bg-3)'
           }`}
         >
           {deafened ? (
@@ -88,7 +88,7 @@ export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
         >
           <Settings className="w-4 h-4" aria-hidden />
         </button>
-        <ShieldCheck className="w-4 h-4 text-[#3BA55D] ml-1" aria-label="Conexión segura" />
+        <ShieldCheck className="w-4 h-4 text-[#A3F51E] ml-1" aria-label="Conexión segura" />
       </div>
     </div>
   );

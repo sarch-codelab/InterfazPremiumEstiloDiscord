@@ -16,13 +16,13 @@ export function TournamentsView() {
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
       <header className="h-12 px-4 flex items-center justify-between border-b border-white/10 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-[#F0B232]" aria-hidden />
-          <h1 className="font-bold text-(--app-text) text-sm md:text-base">Torneos</h1>
+          <Trophy className="w-5 h-5 text-[#F5B324]" aria-hidden />
+          <h1 className="font-display font-bold text-(--app-text) text-sm md:text-base tracking-tight">Torneos</h1>
         </div>
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7C5CFF] text-white text-xs font-semibold hover:bg-[#6b4de0] transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] transition-colors"
         >
           <Plus className="w-4 h-4" aria-hidden />
           Crear
@@ -161,22 +161,22 @@ function TournamentDetail({ tournament }: { tournament: Tournament }) {
             {game.name} · {tournament.format === 'single_elim' ? 'Eliminación directa' : tournament.format === 'double_elim' ? 'Doble eliminación' : 'Todos contra todos'} · {tournament.teamSize}v{tournament.teamSize}
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-2">
-            <Pill icon={Trophy} text={tournament.prize} color="#F0B232" />
-            <Pill icon={Users} text={`${tournament.teams.length}/${tournament.maxTeams} equipos`} color="#7C5CFF" />
+            <Pill icon={Trophy} text={tournament.prize} color="#F5B324" />
+            <Pill icon={Users} text={`${tournament.teams.length}/${tournament.maxTeams} equipos`} color="#7C3AED" />
             <Pill
               icon={Check}
               text={statusLabel(tournament.status)}
-              color={tournament.status === 'finished' ? '#3BA55D' : '#7C5CFF'}
+              color={tournament.status === 'finished' ? '#A3F51E' : '#7C3AED'}
             />
           </div>
         </div>
       </div>
 
       {champion && (
-        <div className="rounded-xl bg-gradient-to-r from-[#F0B232]/15 to-transparent border border-[#F0B232]/30 p-4 mb-4 flex items-center gap-3">
-          <Crown className="w-6 h-6 text-[#F0B232]" aria-hidden />
+        <div className="rounded-xl bg-gradient-to-r from-[#F5B324]/15 to-transparent border border-[#F5B324]/30 p-4 mb-4 flex items-center gap-3">
+          <Crown className="w-6 h-6 text-[#F5B324]" aria-hidden />
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#F0B232] font-bold">Campeón</p>
+            <p className="text-[11px] uppercase tracking-wider text-[#F5B324] font-bold">Campeón</p>
             <p className="font-bold text-(--app-text)">{champion.name}</p>
           </div>
         </div>
@@ -195,19 +195,19 @@ function TournamentDetail({ tournament }: { tournament: Tournament }) {
               }}
               placeholder="Nombre del equipo"
               aria-label="Nombre del equipo"
-              className="flex-1 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+              className="flex-1 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
             />
             <button
               type="button"
               onClick={addTeam}
               disabled={!teamName.trim()}
-              className="px-3 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0] disabled:opacity-40 disabled:pointer-events-none"
+              className="px-3 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none"
             >
               Inscribir
             </button>
           </div>
 
-          {message && <p className="text-xs text-[#ED4245] mb-2">{message}</p>}
+          {message && <p className="text-xs text-[#F04452] mb-2">{message}</p>}
 
           <ul className="space-y-1">
             {tournament.teams.map((team) => (
@@ -226,7 +226,7 @@ function TournamentDetail({ tournament }: { tournament: Tournament }) {
             type="button"
             onClick={generate}
             disabled={tournament.teams.length < 2}
-            className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#3BA55D] text-white text-sm font-semibold hover:bg-[#2D8049] disabled:opacity-40 disabled:pointer-events-none"
+            className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916] disabled:opacity-40 disabled:pointer-events-none"
           >
             <Swords className="w-4 h-4" aria-hidden />
             Generar bracket con {tournament.teams.length} equipos
@@ -345,7 +345,7 @@ function MatchCard({
             aria-label="Puntos del segundo equipo"
             className="w-12 px-1 py-1 rounded bg-(--app-bg-1) border border-white/10 text-center text-xs text-(--app-text)"
           />
-          <button type="button" onClick={save} className="ml-auto p-1 rounded text-[#3BA55D] hover:bg-[#3BA55D]/15" aria-label="Guardar resultado">
+          <button type="button" onClick={save} className="ml-auto p-1 rounded text-[#A3F51E] hover:bg-[#A3F51E]/15" aria-label="Guardar resultado">
             <Check className="w-3.5 h-3.5" aria-hidden />
           </button>
           <button type="button" onClick={() => setEditing(false)} className="p-1 rounded text-(--app-text)/50 hover:bg-(--app-bg-3)" aria-label="Cancelar">
@@ -371,7 +371,7 @@ function TeamRow({ team, score, winner }: { team: Team | null; score: number | n
         {team?.name ?? 'Por definir'}
       </span>
       {score !== null && (
-        <span className={`text-xs tabular-nums ${winner ? 'font-bold text-[#3BA55D]' : 'text-(--app-text)/50'}`}>{score}</span>
+        <span className={`text-xs tabular-nums ${winner ? 'font-bold text-[#A3F51E]' : 'text-(--app-text)/50'}`}>{score}</span>
       )}
     </div>
   );
@@ -430,7 +430,7 @@ function CreateTournamentDialog({ onClose }: { onClose: () => void }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Copa Nexo — Split 2"
-              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
             />
           </label>
 
@@ -441,7 +441,7 @@ function CreateTournamentDialog({ onClose }: { onClose: () => void }) {
             <select
               value={game}
               onChange={(e) => setGame(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C5CFF]/60"
+              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C3AED]/60"
             >
               {GAMES.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -465,7 +465,7 @@ function CreateTournamentDialog({ onClose }: { onClose: () => void }) {
               value={prize}
               onChange={(e) => setPrize(e.target.value)}
               placeholder="Skin bundle + 50 USD"
-              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
             />
           </label>
         </div>
@@ -478,7 +478,7 @@ function CreateTournamentDialog({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={submit}
             disabled={!name.trim()}
-            className="px-4 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0] disabled:opacity-40 disabled:pointer-events-none"
+            className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none"
           >
             Crear torneo
           </button>
@@ -512,7 +512,7 @@ function NumberField({
         max={max}
         value={value}
         onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || min)))}
-        className="w-full px-2 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C5CFF]/60"
+        className="w-full px-2 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C3AED]/60"
       />
     </label>
   );

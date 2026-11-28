@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Activity, Battery, Cpu, Gauge, HardDrive, Loader2, Monitor, Play, Zap } from 'lucide-react';
+import { measureMicLatency } from '../../lib/voice';
 import {
   PERF_MODE_HINT,
   PERF_MODE_LABEL,
@@ -25,6 +26,7 @@ export function PerformanceView() {
   const [fps, setFps] = useState<{ fps: number; worstFrame: number } | null>(null);
   const [measuring, setMeasuring] = useState(false);
   const [heap, setHeap] = useState<number | null>(null);
+  const [micMs, setMicMs] = useState<number | null | 'idle'>('idle');
 
   useEffect(() => {
     setHardware(detectHardware());
@@ -48,14 +50,14 @@ export function PerformanceView() {
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
       <header className="h-12 px-4 flex items-center justify-between border-b border-white/10 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Activity className="w-5 h-5 text-[#0AC8B9]" aria-hidden />
-          <h1 className="font-bold text-(--app-text) text-sm md:text-base">Rendimiento</h1>
+          <Activity className="w-5 h-5 text-[#A3F51E]" aria-hidden />
+          <h1 className="font-display font-bold text-(--app-text) text-sm md:text-base tracking-tight">Rendimiento</h1>
         </div>
         <span
           className={`px-2 py-1 rounded-md text-[10px] font-bold ${
             resolved === 'max'
-              ? 'bg-[#3BA55D]/15 text-[#3BA55D]'
-              : 'bg-[#0AC8B9]/15 text-[#0AC8B9]'
+              ? 'bg-[#A3F51E]/15 text-[#A3F51E]'
+              : 'bg-[#A3F51E]/15 text-[#A3F51E]'
           }`}
         >
           {resolved === 'max' ? 'Modo liviano' : 'Modo equilibrado'}
@@ -77,13 +79,13 @@ export function PerformanceView() {
                   onClick={() => setPerfMode(m)}
                   className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors flex items-center gap-3 ${
                     mode === m
-                      ? 'bg-[#7C5CFF]/15 border-[#7C5CFF]/50'
+                      ? 'bg-[#7C3AED]/15 border-[#7C3AED]/50'
                       : 'bg-(--app-bg-1) border-white/10 hover:border-white/20'
                   }`}
                 >
                   <span
                     className={`w-4 h-4 rounded-full border-2 flex-shrink-0 ${
-                      mode === m ? 'border-[#7C5CFF] bg-[#7C5CFF]' : 'border-white/25'
+                      mode === m ? 'border-[#7C3AED] bg-[#7C3AED]' : 'border-white/25'
                     }`}
                     aria-hidden
                   />
@@ -111,7 +113,7 @@ export function PerformanceView() {
               value={fps ? `${fps.fps}` : '—'}
               unit={fps ? 'fps' : undefined}
               hint={fps ? `Peor frame ${fps.worstFrame} ms` : 'Ejecuta la prueba'}
-              color="#0AC8B9"
+              color="#A3F51E"
               highlight
             />
             <Metric
@@ -120,14 +122,14 @@ export function PerformanceView() {
               value={heap !== null ? `${heap}` : '—'}
               unit={heap !== null ? 'MB' : undefined}
               hint={heap === null ? 'Solo disponible en Chromium' : 'Heap en uso'}
-              color="#F0B232"
+              color="#F5B324"
             />
             <Metric
               icon={Cpu}
               label="Núcleos"
               value={hardware ? String(hardware.cores) : '—'}
               hint="Navegador reporta"
-              color="#7C5CFF"
+              color="#7C3AED"
             />
             <Metric
               icon={Monitor}
@@ -135,7 +137,7 @@ export function PerformanceView() {
               value={hardware && hardware.memoryGb ? String(hardware.memoryGb) : '—'}
               unit={hardware?.memoryGb ? 'GB' : undefined}
               hint={hardware && hardware.memoryGb <= 2 ? 'Equipo justo' : 'Estimado'}
-              color="#3BA55D"
+              color="#A3F51E"
             />
           </section>
 
@@ -143,7 +145,7 @@ export function PerformanceView() {
             type="button"
             onClick={() => void runTest()}
             disabled={measuring}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0AC8B9] text-[#04201d] text-sm font-bold hover:bg-[#09b3a6] disabled:opacity-50 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916] disabled:opacity-50 transition-colors"
           >
             {measuring ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Play className="w-4 h-4" aria-hidden />}
             {measuring ? 'Midiendo…' : 'Medir rendimiento ahora'}
@@ -152,7 +154,7 @@ export function PerformanceView() {
           {/* Recomendaciones */}
           <section className="rounded-xl bg-(--app-bg-2) border border-white/10 p-4">
             <div className="flex items-center gap-2 mb-2">
-              <Zap className="w-4 h-4 text-[#F0B232]" aria-hidden />
+              <Zap className="w-4 h-4 text-[#F5B324]" aria-hidden />
               <h2 className="font-bold text-sm text-(--app-text)">Qué hace el modo liviano</h2>
             </div>
             <ul className="space-y-1.5 text-xs text-(--app-text)/70">
@@ -165,8 +167,8 @@ export function PerformanceView() {
           </section>
 
           {hardware && (hardware.reducedMotion || hardware.saveData || hardware.lowEnd) && (
-            <section className="rounded-xl bg-[#F0B232]/10 border border-[#F0B232]/30 p-3.5">
-              <p className="text-xs text-[#F0B232] font-semibold mb-1 flex items-center gap-1.5">
+            <section className="rounded-xl bg-[#F5B324]/10 border border-[#F5B324]/30 p-3.5">
+              <p className="text-xs text-[#F5B324] font-semibold mb-1 flex items-center gap-1.5">
                 <Battery className="w-3.5 h-3.5" aria-hidden />
                 Detectamos un equipo modesto
               </p>
@@ -178,6 +180,34 @@ export function PerformanceView() {
               </p>
             </section>
           )}
+
+          {/* Prueba de voz */}
+          <section className="rounded-xl bg-(--app-bg-2) border border-white/10 p-4">
+            <h2 className="font-bold text-sm text-(--app-text) mb-1">Latencia de captura de audio</h2>
+            <p className="text-xs text-(--app-text)/60 mb-3 leading-relaxed">
+              Mide lo que tarda el navegador en abrir tu micrófono. No es la latencia de red, pero
+              sí la parte que más falla: permisos, drivers y dispositivos.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setMicMs(null);
+                void measureMicLatency().then(setMicMs);
+              }}
+              className="w-full px-4 py-2 rounded-lg bg-(--app-bg-3) text-(--app-text) text-xs font-semibold hover:bg-(--app-bg-4) transition-colors"
+            >
+              Probar micrófono
+            </button>
+            {micMs === null && <p className="mt-2 text-xs text-(--app-text)/50">Midiendo…</p>}
+            {typeof micMs === 'number' && (
+              <p className="mt-2 text-xs">
+                <span className="font-bold text-[#A3F51E] tabular-nums">{micMs} ms</span>
+                <span className="text-(--app-text)/55">
+                  {' '}· {micMs < 300 ? 'listo para voz' : micMs < 900 ? 'aceptable' : 'revisa permisos o drivers'}
+                </span>
+              </p>
+            )}
+          </section>
 
           <p className="text-[11px] text-(--app-text)/40 leading-relaxed px-1 pb-6">
             Estas cifras se miden en tu navegador y no se envían a ningún servidor. Para comparar
@@ -210,7 +240,7 @@ function Metric({
   return (
     <div
       className={`rounded-xl border p-3.5 ${
-        highlight ? 'bg-[#0AC8B9]/8 border-[#0AC8B9]/25' : 'bg-(--app-bg-2) border-white/10'
+        highlight ? 'bg-[#A3F51E]/8 border-[#A3F51E]/25' : 'bg-(--app-bg-2) border-white/10'
       }`}
     >
       <Icon className="w-4 h-4 mb-2" style={{ color }} aria-hidden />

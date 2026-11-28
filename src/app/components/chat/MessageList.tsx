@@ -274,7 +274,7 @@ export function MessageList({
                         <button
                           type="button"
                           onClick={() => onRetry(msg.id)}
-                          className="inline-flex items-center gap-1 text-[10px] text-[#ED4245] hover:underline"
+                          className="inline-flex items-center gap-1 text-[10px] text-[#F04452] hover:underline"
                         >
                           <AlertCircle className="w-3 h-3" aria-hidden /> No enviado · Reintentar
                         </button>
@@ -296,13 +296,13 @@ export function MessageList({
                         }}
                         aria-label="Editar mensaje"
                         rows={2}
-                        className="w-full bg-(--app-bg-2) text-(--app-text) text-sm rounded-md border border-[#5865F2]/50 px-2 py-1.5 focus:outline-none resize-none"
+                        className="w-full bg-(--app-bg-2) text-(--app-text) text-sm rounded-md border border-[#7C3AED]/50 px-2 py-1.5 focus:outline-none resize-none"
                       />
                       <div className="flex gap-2 mt-1">
                         <button
                           type="button"
                           onClick={() => saveEdit(msg.id)}
-                          className="text-xs px-2 py-1 rounded bg-[#3BA55D] text-white hover:bg-[#2D8049]"
+                          className="text-xs px-2 py-1 rounded bg-[#A3F51E] text-[#0A0A0B] font-semibold hover:bg-[#8FD916]"
                         >
                           Guardar
                         </button>
@@ -341,8 +341,8 @@ export function MessageList({
                             aria-label={`${reaction.emoji} ${reaction.userIds.length} reacciones${mine ? ', has reaccionado' : ''}`}
                             className={`px-2 py-0.5 rounded-md flex items-center gap-1 border transition-colors text-sm ${
                               mine
-                                ? 'bg-[#5865F2]/25 border-[#5865F2]/60'
-                                : 'bg-(--app-bg-3)/60 border-white/10 hover:border-[#5865F2]/40'
+                                ? 'bg-[#7C3AED]/25 border-[#7C3AED]/60'
+                                : 'bg-(--app-bg-3)/60 border-white/10 hover:border-[#7C3AED]/40'
                             }`}
                           >
                             <span aria-hidden>{reaction.emoji}</span>
@@ -368,7 +368,7 @@ export function MessageList({
                     type="button"
                     onClick={() => onReact(msg.id, '👍')}
                     aria-label={`Reaccionar 👍 al mensaje de ${author?.name ?? 'usuario'}`}
-                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#5865F2]"
+                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7C3AED]"
                   >
                     <Smile className="w-4 h-4 text-(--app-text)/70" aria-hidden />
                   </button>
@@ -377,7 +377,7 @@ export function MessageList({
                     onClick={(e) => menu.openFromElement(e.currentTarget, msg)}
                     aria-label="Más acciones del mensaje"
                     aria-haspopup="menu"
-                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#5865F2]"
+                    className="p-1.5 rounded hover:bg-(--app-bg-4)/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#7C3AED]"
                   >
                     <MoreHorizontal className="w-4 h-4 text-(--app-text)/70" aria-hidden />
                   </button>
@@ -414,7 +414,7 @@ export function MessageList({
 
       {/* Composer */}
       <div className="px-2 sm:px-4 pb-3 sm:pb-4 pt-1">
-        <div className="bg-(--app-bg-2) rounded-xl border border-white/10 px-2 sm:px-3 py-2 focus-within:border-[#5865F2]/50 transition-colors">
+        <div className="bg-(--app-bg-2) rounded-xl border border-white/10 px-2 sm:px-3 py-2 focus-within:border-[#7C3AED]/50 transition-colors">
           <div className="flex items-end gap-1 sm:gap-2">
             <button
               type="button"
@@ -452,7 +452,7 @@ export function MessageList({
               onClick={submit}
               disabled={!draft.trim()}
               aria-label="Enviar mensaje"
-              className="p-2 rounded-md bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              className="p-2 rounded-md bg-[#7C3AED] text-white hover:bg-[#6B2ED6] disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >
               <Check className="w-5 h-5" aria-hidden />
             </button>

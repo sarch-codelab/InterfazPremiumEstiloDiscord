@@ -1,27 +1,59 @@
 @custom-variant dark (&:is(.dark *));
 
+/* ==========================================================================
+   RYVAK — paleta de marca
+   --------------------------------------------------------------------------
+   Negro carbón (no negro puro: el #000 cansa y aplana el relieve), violeta
+   eléctrico como identidad y verde ácido como acento puntual. El verde nunca
+   es decorativo: marca estado positivo, acción disponible y foco.
+   ========================================================================== */
+
 :root {
-  --app-bg-1: #0d0d0d;
-  --app-bg-2: #1a1a1a;
-  --app-bg-3: #2b2b2b;
-  --app-bg-4: #3a3a3a;
-  --app-text: #ededed;
+  --app-bg-1: #0a0a0b;   /* carbón 900 — lienzo */
+  --app-bg-2: #121214;   /* carbón 800 — superficies */
+  --app-bg-3: #1a1a1d;   /* carbón 700 — elevadas */
+  --app-bg-4: #242428;   /* carbón 600 — hover */
+  --app-text: #f2f0f5;
+
+  /* Identidad */
+  --brand: #7c3aed;        /* violeta eléctrico */
+  --brand-hover: #6b2ed6;
+  --brand-soft: #9d6bff;   /* violeta legible sobre fondo oscuro */
+  --brand-ghost: rgba(124, 58, 237, 0.16);
+
+  --acid: #a3f51e;         /* verde ácido */
+  --acid-dim: #7fc016;
+  --acid-ghost: rgba(163, 245, 30, 0.14);
+
+  /* Semánticos */
+  --ok: #a3f51e;
+  --warn: #f5b324;
+  --danger: #f04452;
+  --info: #5b9bff;
+
+  --radius: 14px;
 }
 
 body[data-theme="deep"] {
   --app-bg-1: #000000;
-  --app-bg-2: #0a0a0a;
-  --app-bg-3: #151515;
-  --app-bg-4: #1f1f1f;
-  --app-text: #ededed;
+  --app-bg-2: #08080a;
+  --app-bg-3: #101013;
+  --app-bg-4: #1a1a1e;
+  --app-text: #f2f0f5;
 }
 
 body[data-theme="gray"] {
-  --app-bg-1: #202225;
-  --app-bg-2: #2b2d31;
-  --app-bg-3: #383a40;
-  --app-bg-4: #43454b;
-  --app-text: #ededed;
+  --app-bg-1: #141417;
+  --app-bg-2: #1c1c21;
+  --app-bg-3: #26262c;
+  --app-bg-4: #32323a;
+  --app-text: #f2f0f5;
+}
+
+/* Titulares geométricos. Se aplica a encabezados de verdad, no a todo. */
+h1, h2, h3, .font-display {
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 :root {

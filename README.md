@@ -1,4 +1,4 @@
-# Nexo — chat para gamers, sin lo que sobra
+# RYVAK — Built for players.
 
 Chat de comunidades con **búsqueda de grupo, torneos con bracket, seguridad para menores y
 modo de rendimiento medible**. Funciona sin backend y se conecta a Supabase cuando quieras.
@@ -8,6 +8,27 @@ modo de rendimiento medible**. Funciona sin backend y se conecta a Supabase cuan
 >
 > El análisis de mercado que justifica estas funciones está en [ESTRATEGIA-GAMER.md](./ESTRATEGIA-GAMER.md).
 
+## 🎨 Identidad
+
+| Elemento | Valor |
+|---|---|
+| **Negro carbón** | `#0A0A0B` → `#242428` — no negro puro: cansa la vista y aplana el relieve |
+| **Violeta eléctrico** | `#7C3AED` — identidad y acciones primarias |
+| **Verde ácido** | `#A3F51E` — acento distintivo; solo para estado positivo y foco |
+| **Titulares** | Space Grotesk — geométrica, contundente |
+| **Texto corrido** | Inter — legibilidad a 14 px |
+| **Símbolo** | La R de RYVAK, reconocible sin el nombre |
+
+Todo vive en `src/app/lib/brand.ts` y `src/styles/theme.css`. Cambiar el nombre o un color es
+editar **un archivo**, no veinte componentes.
+
+**Accesibilidad del color, verificada:** texto `17.5:1`, ácido `14.7:1`, violeta-soft `5.6:1`
+(todos AA). El violeta puro da `3.47:1` y por eso **nunca** se usa como texto pequeño: solo como
+fondo con texto blanco encima (`5.7:1`).
+
+Los assets de marca están en `public/brand/` (iconos PWA, incluida la variante `maskable`) y
+`src/assets/brand/` (símbolo y wordmark para el bundle).
+
 ## 🎮 La capa gamer
 
 | Función | Qué resuelve |
@@ -16,6 +37,7 @@ modo de rendimiento medible**. Funciona sin backend y se conecta a Supabase cuan
 | **Torneos con bracket** | Inscripción de equipos, eliminación directa, registro de resultados y avance automático. Sin bots ni hojas de cálculo |
 | **Perfil de jugador** | Juego, rango, roles, región y horario. Alimenta el orden de LFG |
 | **Seguridad** | DMs solo de amigos por defecto, modo menor, aviso de enlaces de estafa, reportes y lista de dominios bloqueados |
+| **Voz** | WebRTC real: medidor de micrófono en vivo, mute, ensordecer, ajustes por juego. Ver [VOZ.md](./VOZ.md) |
 | **Rendimiento** | Modo liviano automático según tu hardware, medición de FPS y de memoria, y un panel que lo demuestra |
 
 ## ⚡ Rendimiento
@@ -54,9 +76,21 @@ Mídelo tú mismo en `#/rendimiento`.
 
 ### Lo que **no** hace (y por qué)
 
-- **Voz y vídeo**: requiere WebRTC y un servidor de señalización (SFU). Es la siguiente pieza.
+- **Vídeo**: WebRTC lo soporta, pero no está cableado en la UI
 - **Subida de archivos**: necesita almacenamiento remoto (Supabase Storage lo cubre).
 - **Notificaciones push**: requieren Push API y una función en el servidor.
+
+## 🎙️ Voz
+
+Implementada con WebRTC: captura real de micrófono, medidor de nivel con `AnalyserNode`,
+supresión de ruido configurable (apágala en shooters), cambio de dispositivo en caliente y
+señalización por Supabase. El audio va **P2P**, nunca por el servidor.
+
+Funciona el micrófono y el medidor **sin backend**. Para hablar entre dos personas hace falta
+ejecutar también `supabase/voice.sql`.
+
+Límite honesto: malla P2P óptima hasta 4 personas. Para 5+ hace falta un SFU (LiveKit).
+Todo el detalle en [VOZ.md](./VOZ.md).
 
 ## 🔌 Conectar el backend (opcional)
 
@@ -70,9 +104,11 @@ npm run dev
 
 1. Crea un proyecto nuevo en [supabase.com](https://supabase.com) — **no** reutilices la base
    de otro producto: este esquema crea sus propias tablas `nx_*`.
-2. Abre **SQL Editor** y ejecuta el contenido de [`supabase/schema.sql`](./supabase/schema.sql).
-   Es idempotente y crea tablas, RLS, triggers y realtime.
-3. En **Authentication → Providers** activa Email y, si quieres, Google y Discord.
+2. Abre **SQL Editor** y ejecuta, en este orden:
+   [`supabase/schema.sql`](./supabase/schema.sql) y [`supabase/voice.sql`](./supabase/voice.sql).
+   Son idempotentes y crean tablas, RLS, triggers y realtime.
+3. En **Authentication → Providers** activa **Discord** (es el botón principal), Email y,
+   opcionalmente, Google.
 4. Copia la URL del proyecto y la llave `anon` al `.env`.
 5. Reinicia. En Ajustes → *Cuenta y Sync* verás "Conectado a Supabase".
 

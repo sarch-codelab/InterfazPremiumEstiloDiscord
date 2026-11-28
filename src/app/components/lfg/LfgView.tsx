@@ -51,16 +51,16 @@ export function LfgView({ me }: LfgViewProps) {
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
       <header className="h-12 px-4 flex items-center justify-between border-b border-white/10 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Swords className="w-5 h-5 text-[#7C5CFF]" aria-hidden />
-          <h1 className="font-bold text-(--app-text) text-sm md:text-base">Buscar grupo</h1>
-          <span className="px-1.5 py-0.5 rounded-full bg-[#3BA55D]/20 text-[#3BA55D] text-[10px] font-bold">
+          <Swords className="w-5 h-5 text-[#A3F51E]" aria-hidden />
+          <h1 className="font-display font-bold text-(--app-text) text-sm md:text-base tracking-tight">Buscar grupo</h1>
+          <span className="px-1.5 py-0.5 rounded-full bg-[#A3F51E]/20 text-[#A3F51E] text-[10px] font-bold">
             {openCount} abiertos
           </span>
         </div>
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7C5CFF] text-white text-xs font-semibold hover:bg-[#6b4de0] transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] transition-colors"
         >
           <Plus className="w-4 h-4" aria-hidden />
           Publicar
@@ -77,7 +77,7 @@ export function LfgView({ me }: LfgViewProps) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar por juego, rango o nota…"
               aria-label="Buscar grupos"
-              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-(--app-bg-2) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-(--app-bg-2) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
             />
           </div>
 
@@ -117,7 +117,7 @@ export function LfgView({ me }: LfgViewProps) {
               onClick={() => setFilters((f) => ({ ...f, soon: !f.soon }))}
               className={`ml-auto flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                 filters.soon
-                  ? 'bg-[#F0B232]/20 border-[#F0B232]/50 text-[#F0B232]'
+                  ? 'bg-[#F5B324]/20 border-[#F5B324]/50 text-[#F5B324]'
                   : 'bg-(--app-bg-2) border-white/10 text-(--app-text)/70 hover:text-(--app-text)'
               }`}
               aria-pressed={filters.soon}
@@ -131,7 +131,7 @@ export function LfgView({ me }: LfgViewProps) {
             <button
               type="button"
               onClick={() => setFilters({ game: 'all', region: 'all', openOnly: true, soon: false })}
-              className="mb-3 text-xs text-[#7C5CFF] hover:underline"
+              className="mb-3 text-xs text-[#9D6BFF] hover:underline"
             >
               Limpiar {activeFilterCount} filtro{activeFilterCount > 1 ? 's' : ''}
             </button>
@@ -150,7 +150,7 @@ export function LfgView({ me }: LfgViewProps) {
               <button
                 type="button"
                 onClick={() => setCreating(true)}
-                className="px-4 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0]"
+                className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6]"
               >
                 Publicar grupo
               </button>
@@ -193,7 +193,7 @@ function FilterChip({
           ? 'text-white border-transparent'
           : 'bg-(--app-bg-2) border-white/10 text-(--app-text)/65 hover:text-(--app-text)'
       }`}
-      style={active ? { backgroundColor: accent ?? '#7C5CFF' } : undefined}
+      style={active ? { backgroundColor: accent ?? '#7C3AED' } : undefined}
     >
       {children}
     </button>
@@ -235,7 +235,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
                   </span>
                 )}
                 {post.mine && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#7C5CFF]/20 text-[10px] font-bold text-[#7C5CFF]">
+                  <span className="px-1.5 py-0.5 rounded bg-[#7C3AED]/20 text-[10px] font-bold text-[#9D6BFF]">
                     Tuya
                   </span>
                 )}
@@ -250,7 +250,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
             </div>
 
             <div className="text-right flex-shrink-0">
-              <p className="text-lg font-bold tabular-nums leading-none" style={{ color: post.status === 'open' ? '#3BA55D' : '#F0B232' }}>
+              <p className="text-lg font-bold tabular-nums leading-none" style={{ color: post.status === 'open' ? '#A3F51E' : '#F5B324' }}>
                 {post.filled}/{post.slots}
               </p>
               <p className="text-[10px] text-(--app-text)/50 mt-0.5">
@@ -264,7 +264,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
           {post.rolesNeeded.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
               {post.rolesNeeded.map((role) => (
-                <span key={role} className="px-1.5 py-0.5 rounded bg-[#7C5CFF]/10 text-[10px] font-medium text-[#A88BFF]">
+                <span key={role} className="px-1.5 py-0.5 rounded bg-[#7C3AED]/10 text-[10px] font-medium text-[#A88BFF]">
                   Buscan: {role}
                 </span>
               ))}
@@ -283,7 +283,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
                 <button
                   type="button"
                   onClick={() => socialActions.deletePost(post.id)}
-                  className="px-2.5 py-1.5 rounded-lg bg-(--app-bg-3) text-(--app-text)/70 text-xs font-medium hover:text-[#ED4245] hover:bg-[#ED4245]/10 transition-colors"
+                  className="px-2.5 py-1.5 rounded-lg bg-(--app-bg-3) text-(--app-text)/70 text-xs font-medium hover:text-[#F04452] hover:bg-[#F04452]/10 transition-colors"
                 >
                   Cancelar
                 </button>
@@ -291,7 +291,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
                 <button
                   type="button"
                   onClick={() => socialActions.leavePost(post.id)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#3BA55D]/20 text-[#3BA55D] text-xs font-semibold hover:bg-[#3BA55D]/30 transition-colors"
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#A3F51E]/20 text-[#A3F51E] text-xs font-semibold hover:bg-[#A3F51E]/30 transition-colors"
                 >
                   <Check className="w-3.5 h-3.5" aria-hidden />
                   Dentro
@@ -301,7 +301,7 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
                   type="button"
                   onClick={() => socialActions.joinPost(post.id, me)}
                   disabled={post.status !== 'open'}
-                  className="px-3 py-1.5 rounded-lg bg-[#7C5CFF] text-white text-xs font-semibold hover:bg-[#6b4de0] disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 >
                   Unirme
                 </button>
@@ -419,7 +419,7 @@ function CreateLfgDialog({ me, onClose }: { me: { name: string; handle: string; 
               onChange={(e) => setNote(e.target.value)}
               rows={3}
               placeholder="Sin toxicidad, con micrófono, ranked serio…"
-              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60 resize-none"
+              className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60 resize-none"
             />
           </label>
 
@@ -437,7 +437,7 @@ function CreateLfgDialog({ me, onClose }: { me: { name: string; handle: string; 
           <button
             type="button"
             onClick={submit}
-            className="px-4 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0]"
+            className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6]"
           >
             Publicar
           </button>
@@ -472,7 +472,7 @@ function Input({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+        className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
       />
     </label>
   );
@@ -497,7 +497,7 @@ function Select({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C5CFF]/60"
+        className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C3AED]/60"
       >
         {children}
       </select>

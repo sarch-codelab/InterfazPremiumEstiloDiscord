@@ -71,8 +71,8 @@ for (const name of imageFiles) {
 // 2. Favicon / apple-touch-icon / manifest desde public/
 // ---------------------------------------------------------------------------
 const publicDir = join(dist);
-const icon192 = join(publicDir, 'icons', 'icon-192.png');
-const icon512 = join(publicDir, 'icons', 'icon-512.png');
+const icon192 = join(publicDir, 'brand', 'mark-192.png');
+const icon512 = join(publicDir, 'brand', 'mark-512.png');
 const manifestFile = join(publicDir, 'manifest.webmanifest');
 
 const toDataUri = (p, mime) => `data:${mime};base64,${readFileSync(p).toString('base64')}`;

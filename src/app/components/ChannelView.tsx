@@ -90,11 +90,11 @@ export function ChannelView({
           </div>
           <h2 className="text-lg font-bold text-(--app-text) mb-2">{channel.name}</h2>
           <p className="text-sm text-(--app-text)/70 max-w-sm">
-            Este es un canal de voz. La voz en tiempo real requiere WebRTC y un servidor de
-            señalización, por lo que no está disponible en esta demo.
+            Este es un canal de voz. Únete desde la barra lateral: se abre el panel con medidor
+            real de micrófono y, si hay backend, audio entre navegadores.
           </p>
           <p className="text-xs text-(--app-text)/50 mt-4">
-            Puedes conectar/desconectar simuladamente desde la barra de canales.
+            La malla P2P va bien hasta 4 personas. Para más, hace falta un SFU.
           </p>
         </div>
       ) : (

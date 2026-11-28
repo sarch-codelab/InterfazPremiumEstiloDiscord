@@ -59,7 +59,7 @@ export function HomeSidebar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar o iniciar conversación"
-            className="w-full pl-3 pr-8 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-md border border-white/10 focus:outline-none focus:border-[#5865F2]/60 placeholder:text-(--app-text)/50"
+            className="w-full pl-3 pr-8 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-md border border-white/10 focus:outline-none focus:border-[#7C3AED]/60 placeholder:text-(--app-text)/50"
           />
           {query ? (
             <button
@@ -104,7 +104,7 @@ export function HomeSidebar({
                     type="button"
                     onClick={() => onSelect(dm.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-w-0 flex items-center gap-2.5 px-2 py-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                    className={`w-full min-w-0 flex items-center gap-2.5 px-2 py-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                       isActive
                         ? 'bg-(--app-bg-3) text-white'
                         : 'text-(--app-text)/80 hover:bg-(--app-bg-3)/60 hover:text-(--app-text)'
@@ -131,7 +131,7 @@ export function HomeSidebar({
                         </span>
                       )}
                       {count > 0 && (
-                        <span className="min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+                        <span className="min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
                           {count > 9 ? '9+' : count}
                           <span className="sr-only"> mensajes sin leer</span>
                         </span>

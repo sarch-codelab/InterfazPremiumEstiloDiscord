@@ -69,7 +69,7 @@ export function MyProfileCard() {
                     }
                   }}
                   autoFocus
-                  className="flex-1 bg-(--app-bg-1) border border-[#5865F2]/50 rounded-md px-2 py-1 text-base font-bold text-(--app-text) focus:outline-none"
+                  className="flex-1 bg-(--app-bg-1) border border-[#7C3AED]/50 rounded-md px-2 py-1 text-base font-bold text-(--app-text) focus:outline-none"
                 />
                 <IconButton label="Guardar nombre" size="sm" tone="success" onClick={save}>
                   <Check className="w-4 h-4" aria-hidden />
@@ -98,7 +98,7 @@ export function MyProfileCard() {
             <p className="text-sm text-(--app-text)/60 mb-3">@{state.profile.handle}</p>
 
             <div className="flex items-center gap-2">
-              <span aria-hidden className="w-3 h-3 rounded-full bg-[#3BA55D]" />
+              <span aria-hidden className="w-3 h-3 rounded-full bg-[#A3F51E]" />
               <span className="text-sm font-medium text-(--app-text)/85">En línea</span>
             </div>
           </div>
