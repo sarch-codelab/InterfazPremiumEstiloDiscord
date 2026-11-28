@@ -1,4 +1,5 @@
 import {
+  createChannelRemote,
   createSpaceWithChannels,
   fetchChannels,
   fetchMessages,
@@ -93,7 +94,14 @@ export async function pullAll(): Promise<boolean> {
         icon: 'M',
         accent: '#7C3AED',
       });
-      if (created.ok) remoteSpaces = [created.data.space];
+      if (created.ok) {
+        remoteSpaces = [created.data.space];
+      } else {
+        // Antes esto se descartaba sin más y la interfaz decía "tu cuenta está
+        // vacía" para siempre, sin explicar que la creación había fallado.
+        set('error', `No se pudo crear tu espacio: ${created.error}`);
+        return false;
+      }
     }
     if (remoteSpaces.length > 0) {
       mergeRemote({ servers: remoteSpaces, ownerId: session?.id ?? null });
@@ -103,7 +111,19 @@ export async function pullAll(): Promise<boolean> {
     // mensajes, así que sin esto se estaría consultando con ids inventados.
     for (const space of remoteSpaces) {
       const channels = await fetchChannels(space.id);
-      if (channels.ok) mergeRemote({ channels: { [space.id]: channels.data } });
+      if (!channels.ok) {
+        set('error', `No se pudieron leer los canales: ${channels.error}`);
+        return false;
+      }
+      if (channels.data.length === 0) {
+        // Espacio huérfano (creado a medias): se le pone #general para que
+        // haya donde escribir en vez de dejar una pantalla en blanco.
+        const made = await createChannelRemote({ spaceId: space.id, name: 'general', kind: 'text' });
+        if (made.ok) mergeRemote({ channels: { [space.id]: [made.data] } });
+        else set('error', `No se pudo crear #general: ${made.error}`);
+        continue;
+      }
+      mergeRemote({ channels: { [space.id]: channels.data } });
     }
 
     // Mensajes de cada canal que la UI conoce. En serie y no en paralelo: son

@@ -33,6 +33,7 @@ import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
 import { safeGetItem, setBackendSession } from './store/store';
 import { player } from './lib/audio';
+import { getSyncState, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
 
 const SIDEBAR_MIN = 220;
@@ -68,6 +69,7 @@ export default function App() {
    * forma de llegar a lo que había detrás.
    */
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [syncInfo, setSyncInfo] = useState(getSyncState());
   const [booting, setBooting] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(safeGetItem(SIDEBAR_KEY));
@@ -80,6 +82,12 @@ export default function App() {
   // Hasta que no sabemos si hay sesión no se puede decidir qué mostrar: si no,
   // el usuario ve la app un instante y luego lo expulsa al login (o al revés).
   const [sessionResolved, setSessionResolved] = useState(false);
+
+  /* --------------------------- sincronización --------------------------- */
+  // El estado de la sincronización se mostraba solo dentro de Ajustes, así que
+  // un fallo al crear el espacio era invisible: la app decía "tu cuenta está
+  // vacía" y no había forma de saber que en realidad había fallado.
+  useEffect(() => subscribeSync(() => setSyncInfo(getSyncState())), []);
 
   /* ----------------------------- tema ----------------------------------- */
   useEffect(() => {
@@ -313,6 +321,17 @@ export default function App() {
           >
             Crear mi servidor
           </button>
+          {syncInfo.state === 'error' && (
+            <p
+              role="alert"
+              className="mt-4 max-w-sm text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-lg px-3 py-2 leading-relaxed"
+            >
+              {syncInfo.detail ?? 'No se pudo guardar en la nube.'}
+            </p>
+          )}
+          {syncInfo.state === 'syncing' && (
+            <p className="mt-4 text-[11px] text-(--app-text)/50">Preparando tu espacio…</p>
+          )}
           <p className="mt-4 text-[11px] text-(--app-text)/40">
             También puedes usar el botón <strong>+</strong> de la barra de la izquierda.
           </p>
