@@ -42,14 +42,54 @@ export interface RemoteProfile {
 
 export type UploadSlot = 'avatar' | 'banner';
 
+/** Tope del archivo del perfil. Coincide con el que anuncia la interfaz. */
+export const MAX_PROFILE_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Si el GIF tiene más de un fotograma.
+ *
+ * Un GIF animado convertido a WebP por el `<canvas>` sale con **un solo
+ * fotograma**: el navegador solo pinta el actual y el resto se pierde. Era lo
+ * que pasaba al pegar un GIF: se veía como una imagen fija y parecía que la
+ * conversión «se lo había comido». Se mira la cabecera: el bloque de control
+ * gráfico (0x21 0xF9) aparece una vez por fotograma.
+ */
+export function isAnimatedGif(bytes: Uint8Array): boolean {
+  // GIF89a / GIF87a
+  if (bytes.length < 13) return false;
+  const signature = String.fromCharCode(...bytes.subarray(0, 6));
+  if (signature !== 'GIF89a' && signature !== 'GIF87a') return false;
+  let frames = 0;
+  for (let i = 0; i < bytes.length - 1; i += 1) {
+    if (bytes[i] === 0x21 && bytes[i + 1] === 0xf9) {
+      frames += 1;
+      if (frames > 1) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Recomprime una imagen en el navegador.
  *
  * Mismo criterio que en los adjuntos: una foto de móvil son 4-6 MB y aquí se
  * ven a 40 px (avatar) o al ancho de una tarjeta (banner). Enviarlas enteras
  * gasta la cuota sin que se note ninguna diferencia.
+ *
+ * Un GIF animado se manda tal cual: recomprimir aquí lo dejaría congelado, y
+ * el límite de 3 MB ya lo vigila la interfaz. Si hay que reducirlo, la vía es
+ * el proxy (`/api/imagen?max=`), no el canvas.
  */
 async function compress(file: File, maxEdge: number): Promise<Blob> {
+  if (file.type === 'image/gif') {
+    try {
+      const bytes = new Uint8Array(await file.slice(0, 1024 * 512).arrayBuffer());
+      if (isAnimatedGif(bytes)) return file;
+    } catch {
+      // Sin poder leerlo, el camino seguro es no tocarlo.
+      return file;
+    }
+  }
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
@@ -86,14 +126,49 @@ export async function uploadProfileImage(
   slot: UploadSlot,
 ): Promise<ProfileResult<string>> {
   if (!file.type.startsWith('image/')) return { ok: false, error: 'El archivo no es una imagen' };
-  if (file.size > 8 * 1024 * 1024) return { ok: false, error: 'La imagen pasa de 8 MB' };
+  /*
+   * 3 MB, el mismo tope que anuncia la interfaz.
+   *
+   * Antes aquí se aceptaban 8 MB mientras la pantalla decía 3: un archivo de
+   * 5 MB pasaba la validación visible y luego el bucket lo rechazaba (su
+   * límite son 5 MB) o el perfil quedaba con algo que la app no podía volver a
+   * subir. Un solo número, en un solo sitio.
+   */
+  if (file.size > MAX_PROFILE_BYTES) {
+    return {
+      ok: false,
+      error: `La imagen pesa ${(file.size / 1024 / 1024).toFixed(1)} MB. El máximo es 3 MB.`,
+    };
+  }
 
   const client = await getClient();
   if (!client) return { ok: false, error: 'Sin servidor configurado' };
 
   const blob = await compress(file, slot === 'avatar' ? AVATAR_EDGE : BANNER_EDGE);
-  // Nombre fijo por hueco: no se acumulan archivos viejos en el bucket.
-  const path = `${userId}/${slot}.webp`;
+  /*
+   * La extensión sigue al contenido, no al revés.
+   *
+   * Antes todo se guardaba como `<uid>/banner.webp`. Un GIF animado que se
+   * manda tal cual quedaba almacenado con extensión `.webp` y el CDN lo servía
+   * con `content-type: image/webp`: el navegador no lo decodifica como GIF, así
+   * que aunque los fotogramas estuvieran ahí no se animaba. Con la extensión
+   * correcta cada formato se sirve como lo que es.
+   */
+  const kind =
+    blob.type === 'image/gif'
+      ? 'gif'
+      : blob.type === 'image/png'
+        ? 'png'
+        : blob.type === 'image/jpeg'
+          ? 'jpg'
+          : 'webp';
+  // Nombre fijo por hueco: no se acumulan archivos viejos en el bucket. Al
+  // cambiar de extensión se borra la variante anterior para no dejar basura.
+  const folder = `${userId}`;
+  await client.storage
+    .from(BUCKET)
+    .remove(['webp', 'gif', 'png', 'jpg'].filter((ext) => ext !== kind).map((ext) => `${folder}/${slot}.${ext}`));
+  const path = `${folder}/${slot}.${kind}`;
 
   const upload = await client.storage.from(BUCKET).upload(path, blob, {
     contentType: blob.type || 'image/webp',
@@ -295,7 +370,13 @@ export async function resolveLinkImage(rawUrl: string): Promise<LinkImageResult>
  * Se descarga en el navegador a propósito: así la imagen acaba en el bucket
  * igual que cualquier otra y no depende de que el sitio de origen siga vivo.
  */
-export async function fetchImageAsFile(url: string, name = 'banner'): Promise<File | null> {
+export interface DownloadedImage {
+  file: File;
+  /** El servidor tuvo que reducirla: si era un GIF animado, perdió el movimiento. */
+  reduced: boolean;
+}
+
+export async function fetchImageAsFile(url: string, name = 'banner'): Promise<DownloadedImage | null> {
   try {
     /*
      * Se baja **por el proxy**, no directo.
@@ -304,16 +385,22 @@ export async function fetchImageAsFile(url: string, name = 'banner'): Promise<Fi
      * así que un `fetch` directo del navegador falla por CORS aunque el enlace
      * sea perfecto. Con `?raw=1` los bytes llegan desde el mismo origen y la
      * subida al bucket funciona siempre.
+     *
+     * Y ``?name=` pide que el proxy reduzca solo si de verdad no cabe: si el
+     * archivo entra en el perfil, llega tal cual y un GIF sigue animado.
      */
     const proxied = url.startsWith('data:')
       ? url
-      : `/api/imagen?raw=1&url=${encodeURIComponent(url)}`;
+      : `/api/imagen?raw=1&scope=perfil&url=${encodeURIComponent(url)}`;
     const response = await fetch(proxied);
     if (!response.ok) return null;
     const blob = await response.blob();
     if (!blob.type.startsWith('image/')) return null;
     const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-    return new File([blob], `${name}.${ext}`, { type: blob.type });
+    return {
+      file: new File([blob], `${name}.${ext}`, { type: blob.type }),
+      reduced: response.headers.get('x-ryvak-reduced') === '1',
+    };
   } catch {
     return null;
   }
