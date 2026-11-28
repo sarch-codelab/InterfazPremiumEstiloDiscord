@@ -3,8 +3,8 @@
 **Estado: EN VIVO.** Producción `READY`, promovida.
 
 ```
-https://ryvak-lake.vercel.app        landing (raíz)
-https://ryvak-lake.vercel.app/app/   la aplicación
+https://ryvak-app.vercel.app        landing (raíz)
+https://ryvak-app.vercel.app/app/   la aplicación
 ```
 
 | Dato | Valor |
@@ -17,6 +17,23 @@ https://ryvak-lake.vercel.app/app/   la aplicación
 | Región | `iad1` (Washington D.C.) |
 | Node | 26.x |
 | Plan | Hobby |
+
+## Dominios
+
+`ryvak.vercel.app` **pertenece a otra cuenta de Vercel**, por eso el proyecto
+nació con el relleno automático `ryvak-lake`. Ahora tiene tres alias de marca:
+
+| Dominio | Rol |
+| --- | --- |
+| **`ryvak-app.vercel.app`** | **el principal**: corto, claro y con guion, que es lo que la gente escribe |
+| `ryvakapp.vercel.app` | alternativa sin guion, por si alguien la teclea así |
+| `ryvak-gg.vercel.app` | variante gaming |
+
+Los tres sirven el mismo sitio. Elige uno y dilo en la landing.
+
+**`ryvak.gg` no se puede usar**: está registrado a nombre de otra persona
+(apunta a servidores de un registrador del Reino Unido). Un dominio propio de
+verdad requiere comprarlo; los `.gg` rondan los $50–70 al año.
 
 ## Qué confirmó el build
 
@@ -64,11 +81,11 @@ proxy de desarrollo. Si algún día hay SFU desplegado, va la `wss://` absoluta.
 ## Comprobaciones que no pude hacer desde el sandbox
 
 Este entorno solo tiene salida a GitHub, npm y PyPI. **No llego a
-`ryvak-lake.vercel.app`**, así que las últimas comprobaciones son tuyas, desde
+`ryvak-app.vercel.app`**, así que las últimas comprobaciones son tuyas, desde
 tu navegador:
 
-1. Abre <https://ryvak-lake.vercel.app/> → debe salir la landing de RYVAK.
-2. Abre <https://ryvak-lake.vercel.app/app/> → debe cargar la app, no una
+1. Abre <https://ryvak-app.vercel.app/> → debe salir la landing de RYVAK.
+2. Abre <https://ryvak-app.vercel.app/app/> → debe cargar la app, no una
    pantalla en blanco.
 3. Consola del navegador (F12) → sin errores 404.
 4. Ajustes → Cuenta → debe decir **"Modo local (sin servidor)"**.

@@ -121,8 +121,8 @@ que reproduce el sitio final, con la landing en la raíz y la app en `/app/`.
 Publicado en Vercel:
 
 ```
-https://ryvak-lake.vercel.app        landing
-https://ryvak-lake.vercel.app/app/   la aplicación
+https://ryvak-app.vercel.app        landing
+https://ryvak-app.vercel.app/app/   la aplicación
 ```
 
 El repo trae `vercel.json`; el proyecto está enlazado a `main`, así que cada
