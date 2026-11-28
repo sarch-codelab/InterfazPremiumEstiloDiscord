@@ -513,7 +513,9 @@ export function MessageList({
             </button>
           </div>
         </div>
-        <p className="text-[11px] text-(--app-text)/50 mt-1.5 px-1">
+        {/* En móvil no: en una columna estrecha se parte letra a letra y queda
+            como una tira ilegible. Además en el móvil el teclado ya lo dice. */}
+        <p className="hidden sm:block text-[11px] text-(--app-text)/50 mt-1.5 px-1">
           <kbd className="font-sans">Enter</kbd> para enviar ·{' '}
           <kbd className="font-sans">Shift</kbd>+<kbd className="font-sans">Enter</kbd> para salto de línea
         </p>
