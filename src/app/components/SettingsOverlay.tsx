@@ -66,6 +66,28 @@ const themeOptions: { id: ThemeId; name: string; description: string; swatches: 
   { id: 'gray', name: 'Gris oscuro', description: 'Tonos grises estilo Discord', swatches: ['#202225', '#2b2d31', '#383a40'] },
 ];
 
+/**
+ * Borra la copia que guarda el service worker y se desregistra.
+ *
+ * Sin esto no hay manera de salir de una versión vieja: el worker responde
+ * desde caché aunque el servidor ya tenga otra cosa. Se hace con `Promise.all`
+ * y a prueba de fallos: si algo no existe, se sigue igual.
+ */
+async function clearAppCache(): Promise<void> {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+  } catch {
+    /* si el navegador no deja, la recarga normal sigue sirviendo */
+  }
+}
+
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
@@ -266,6 +288,8 @@ export function SettingsOverlay({
   const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Mientras se borra la caché del service worker, el botón no se repite. */
+  const [refreshing, setRefreshing] = useState(false);
   /** Qué foto se está subiendo ahora mismo ('avatar' | 'banner'). */
   const [photoBusy, setPhotoBusy] = useState<'avatar' | 'banner' | null>(null);
   /** Confirmación breve tras guardar una foto. */
@@ -852,6 +876,39 @@ export function SettingsOverlay({
                       </button>
                     </>
                   )}
+                </div>
+
+                {/*
+                  Qué versión tienes delante.
+
+                  Existía el problema de no poder distinguir «no se publicó» de
+                  «tu navegador sigue con la copia vieja»: el service worker
+                  sirve la app desde caché. Aquí se ve el build real y hay un
+                  botón que borra esa caché y recarga.
+                */}
+                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Versión que estás viendo</h3>
+                  <p className="text-xs text-(--app-text)/55 mb-3 leading-relaxed">
+                    Si no ves un cambio recién publicado, casi siempre es la copia guardada
+                    de este navegador. Actualizar la borra y vuelve a cargar.
+                  </p>
+                  <code className="block px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-xs text-[#A3F51E] break-all">
+                    {__BUILD_ID__}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setRefreshing(true);
+                      await clearAppCache();
+                      // Recarga completa: `reload()` puede servirse otra vez del
+                      // worker si no se desregistró, y entonces no cambia nada.
+                      window.location.reload();
+                    }}
+                    disabled={refreshing}
+                    className="mt-3 px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4) transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                  >
+                    {refreshing ? 'Actualizando…' : 'Forzar actualización'}
+                  </button>
                 </div>
 
                 <BackendStatusCard />

@@ -4,6 +4,13 @@ import path from 'node:path';
 
 export default defineConfig({
   plugins: [react()],
+  /**
+   * Mismo identificador que inyecta `vite.config.ts` en el build real.
+   * Sin esto, cualquier componente que lo pinte revienta en pruebas.
+   */
+  define: {
+    __BUILD_ID__: JSON.stringify('pruebas'),
+  },
   resolve: {
     alias: { '@': path.resolve(__dirname, './src') },
   },

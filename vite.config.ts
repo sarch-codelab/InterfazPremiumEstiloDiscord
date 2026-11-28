@@ -1,8 +1,26 @@
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 
+
+/**
+ * Identificador del build, incrustado en el bundle.
+ *
+ * Hace falta porque el service worker cachea y, cuando algo cambia, no hay
+ * forma de saber desde dentro de la app si estás viendo lo nuevo o una copia
+ * de hace una semana. Se ve en Configuración → Cuenta y Sync.
+ */
+function buildId(): string {
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+  try {
+    const sha = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()
+    return `${sha} · ${stamp}`
+  } catch {
+    return stamp
+  }
+}
 
 function figmaAssetResolver() {
   return {
@@ -28,6 +46,9 @@ export default defineConfig({
    * están y el HTML de la app en /app/ los pide donde sí están.
    */
   base: '/',
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId()),
+  },
   plugins: [
     figmaAssetResolver(),
     // The React and Tailwind plugins are both required for Make, even if

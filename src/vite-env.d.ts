@@ -16,6 +16,9 @@ interface ImportMetaEnv {
   readonly VITE_TURN_API_URL?: string;
 }
 
+/** Identificador del build actual, incrustado por `vite.config.ts`. */
+declare const __BUILD_ID__: string;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
