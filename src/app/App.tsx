@@ -227,7 +227,10 @@ export default function App() {
   const goServer = (serverId: string) => {
     const server = state.servers.find((s) => s.id === serverId);
     const first = server?.channels.find((c) => c.type === 'text') ?? server?.channels[0];
-    navigate({ name: 'channel', serverId, channelId: first?.id });
+    // Un servidor recién creado aún no tiene canales: se navega a su espacio y
+    // el canal aparece en cuanto la base confirma.
+    if (first) navigate({ name: 'channel', serverId, channelId: first.id });
+    else navigate({ name: 'home' });
   };
   const goChannel = (channelId: string) => {
     if (!resolvedChannel) return;
@@ -253,6 +256,37 @@ export default function App() {
           onToggleMusic={() => setMusicVisible((v) => !v)}
           onBack={goHome}
         />
+      );
+    }
+
+    // Sin servidores no hay nada que enseñar. Antes este hueco lo llenaba el
+    // estado sembrado con servidores y amigos inventados; ahora se dice la
+    // verdad y se ofrece crear el primero.
+    if (state.servers.length === 0 && !isSection && route.name !== 'notFound') {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+          <div className="w-14 h-14 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/30 flex items-center justify-center mb-4">
+            <span className="text-xl font-bold text-[#9D6BFF]">+</span>
+          </div>
+          <h2 className="text-xl font-bold text-(--app-text) mb-2">Tu cuenta está vacía</h2>
+          <p className="text-sm text-(--app-text)/65 max-w-sm leading-relaxed mb-5">
+            Crea tu primer servidor y tendrás canales de texto y de voz listos para usar. Se
+            guarda en tu cuenta, no en este navegador.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const id = actions.createServer('Mi servidor');
+              if (id) goServer(id);
+            }}
+            className="px-5 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-bold hover:bg-[#6B2ED6] transition-colors"
+          >
+            Crear mi servidor
+          </button>
+          <p className="mt-4 text-[11px] text-(--app-text)/40">
+            También puedes usar el botón <strong>+</strong> de la barra de la izquierda.
+          </p>
+        </div>
       );
     }
 
@@ -409,6 +443,7 @@ export default function App() {
               onSelectChannel={goChannel}
               onOpenSettings={() => setSettingsOpen(true)}
               onBack={goHome}
+              profileName={state.profile.name}
             />
             {!isMobile && (
               <div

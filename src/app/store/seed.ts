@@ -1,8 +1,17 @@
 import type { AppState, Channel, DmConversation, Message, Server, User } from '../types';
 
 export const OWN_USER_ID = 'me';
-export const STORAGE_KEY = 'discord-premium-state';
-export const STATE_VERSION = 1;
+/**
+ * La clave lleva prefijo `ryvak` y la versión sube a 2.
+ *
+ * Cambio de clave a propósito: en los navegadores que ya usaron la app hay un
+ * estado guardado con los datos inventados (JohnDoe, AlexDev, seis DMs). Si se
+ * mantuviera la misma clave, ese estado viejo seguiría cargándose y el usuario
+ * vería amigos falsos aunque el arranque ya sea vacío. Con clave nueva no hay
+ * nada que migrar: lo real viene de Supabase.
+ */
+export const STORAGE_KEY = 'ryvak-state';
+export const STATE_VERSION = 2;
 
 const now = Date.now();
 const minutesAgo = (m: number) => now - m * 60_000;
@@ -230,7 +239,33 @@ function seedReactions(messages: Record<string, Message[]>) {
   apply('dm-sara', 2, '✨', ['me']);
 }
 
-export function createInitialState(): AppState {
+/**
+ * Estado de arranque.
+ *
+ * **Vacío a propósito.** Antes devolvía ocho usuarios inventados, cuatro
+ * servidores y seis conversaciones con mensajes falsos, y ese era el estado
+ * con el que arrancaba todo el mundo: la app enseñaba amigos, mensajes y
+ * servidores que no existían. Quien entra sin sesión no tiene que ver nada
+ * que no haya creado él; quien entra con sesión recibe lo suyo desde Supabase.
+ *
+ * `demo: true` mantiene las conversaciones de ejemplo disponibles para
+ * pruebas y para mirar el diseño, pero nunca en el camino normal.
+ */
+export function createInitialState(options: { demo?: boolean } = {}): AppState {
+  if (!options.demo) {
+    return {
+      version: STATE_VERSION,
+      profile: { name: '', handle: '', avatar: null, banner: null },
+      theme: 'default',
+      servers: [],
+      users: {},
+      dms: [],
+      messages: {},
+      readAt: {},
+      activeServerId: '',
+    };
+  }
+
   const messages = createSeedMessages();
   seedReactions(messages);
 

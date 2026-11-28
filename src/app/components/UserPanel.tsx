@@ -14,7 +14,12 @@ interface UserPanelProps {
 
 export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
   const state = useAppState();
+  // Puede no existir: una cuenta recién creada arranca sin usuarios en el
+  // estado (el perfil real llega de Supabase). Antes esto reventaba con
+  // "Cannot read properties of undefined (reading 'name')".
   const me = state.users[OWN_USER_ID];
+  const displayName = me?.name || state.profile.name || 'Tu cuenta';
+  const handle = me?.handle || state.profile.handle || '';
   const [micOn, setMicOn] = useState(true);
   const [headphonesOn, setHeadphonesOn] = useState(true);
 
@@ -32,21 +37,19 @@ export function UserPanel({ onOpenSettings, width }: UserPanelProps) {
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`Abrir tu perfil, ${me.name}`}
+            aria-label={`Abrir tu perfil, ${displayName}`}
             className="relative flex-1 min-w-0 flex items-center gap-3 px-2 py-1.5 -mx-2 rounded-lg text-left hover:bg-(--app-bg-3)/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           >
             <Avatar
-              initials={state.profile.name.slice(0, 2).toUpperCase()}
-              name={me.name}
-              status={me.status}
+              initials={displayName.slice(0, 2).toUpperCase()}
+              name={displayName}
+              status={me?.status ?? 'online'}
               image={state.profile.avatar}
               size={40}
             />
             <div className="relative flex flex-col min-w-0">
-              <span className="text-sm font-semibold text-(--app-text) truncate">
-                {state.profile.name}
-              </span>
-              <span className="text-xs text-(--app-text)/70 truncate">@{state.profile.handle}</span>
+              <span className="text-sm font-semibold text-(--app-text) truncate">{displayName}</span>
+              {handle && <span className="text-xs text-(--app-text)/70 truncate">@{handle}</span>}
             </div>
           </button>
         </PopoverTrigger>

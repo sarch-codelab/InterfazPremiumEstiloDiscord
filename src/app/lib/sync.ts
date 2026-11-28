@@ -8,7 +8,7 @@ import {
   type RemoteMessage,
 } from './backend';
 import { isBackendConfigured } from './supabaseClient';
-import { getState, hasBackendSession, mergeRemote } from '../store/store';
+import { getState, hasBackendSession, mergeRemote, setProfileFromAccount } from '../store/store';
 import type { Server } from '../types';
 
 /**
@@ -65,6 +65,17 @@ export async function pullAll(): Promise<boolean> {
   set('syncing');
   try {
     const session = await currentSession();
+
+    // El perfil sale de la cuenta real (Discord o correo), no de un nombre
+    // escrito a mano. `JohnDoe` venía del estado sembrado y se quedaba ahí
+    // aunque entraras con tu propio Discord.
+    if (session) {
+      setProfileFromAccount({
+        displayName: session.displayName,
+        handle: session.handle,
+        avatar: session.avatarUrl,
+      });
+    }
     const spacesResult = await fetchSpaces();
 
     if (!spacesResult.ok) {

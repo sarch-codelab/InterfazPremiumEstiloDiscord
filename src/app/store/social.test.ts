@@ -38,8 +38,16 @@ function makePost(overrides: Partial<LfgPost> = {}): LfgPost {
 }
 
 describe('perfil de jugador y semilla', () => {
-  it('la semilla trae grupos abiertos y un torneo con bracket', () => {
+  it('arranca vacío: sin datos inventados en producción', () => {
     const s = createSocialState();
+    expect(s.posts).toEqual([]);
+    expect(s.tournaments).toEqual([]);
+    // Las protecciones sí arrancan activadas: eso no es un dato ficticio.
+    expect(s.safety.warnLinks).toBe(true);
+  });
+
+  it('el modo demo sigue trayendo grupos abiertos y un torneo con bracket', () => {
+    const s = createSocialState({ demo: true });
     expect(s.posts.length).toBeGreaterThan(0);
     expect(s.posts.some((p) => p.status === 'open')).toBe(true);
     expect(s.tournaments[0]?.matches.length).toBeGreaterThan(0);

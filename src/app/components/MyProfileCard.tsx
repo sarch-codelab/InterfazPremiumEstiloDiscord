@@ -11,6 +11,8 @@ import profileEffectAurora from '../../../img/profile-effect-aurora.jpg';
 /** Tarjeta de perfil del usuario propio, con edición de nombre en línea. */
 export function MyProfileCard() {
   const state = useAppState();
+  // El usuario propio puede no estar en el mapa: una cuenta nueva arranca sin
+  // nadie en `users` y el perfil real viene de Supabase.
   const me = state.users[OWN_USER_ID];
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(state.profile.name);
@@ -46,7 +48,7 @@ export function MyProfileCard() {
             initials={state.profile.name.slice(0, 2).toUpperCase()}
             name={state.profile.name}
             size={72}
-            status={me.status}
+            status={me?.status ?? 'online'}
             image={state.profile.avatar}
             className="border-4 border-(--app-bg-1) shadow-xl rounded-full"
           />

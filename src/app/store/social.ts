@@ -25,8 +25,10 @@ import { gameInfo } from '../types/social';
 import { safeGetItem, safeSetItem, OWN_USER_ID } from './store';
 import { APP_NAME } from '../lib/brand';
 
-export const SOCIAL_KEY = 'nexo-social-state';
-export const SOCIAL_VERSION = 2;
+// Misma razón que en `seed.ts`: clave nueva para no arrastrar el estado con
+// equipos y torneos inventados que quedó guardado en los navegadores.
+export const SOCIAL_KEY = 'ryvak-social-state';
+export const SOCIAL_VERSION = 3;
 
 export interface SocialState {
   version: number;
@@ -211,16 +213,26 @@ function seedTournaments(): Tournament[] {
   ];
 }
 
-export function createSocialState(): SocialState {
-  return {
+/**
+ * Estado social de arranque.
+ *
+ * Vacío por defecto. Antes sembraba ocho equipos con nombres inventados, un
+ * torneo ya montado y publicaciones de LFG de gente que no existe: era lo
+ * primero que aparecía al abrir Torneos o Buscar grupo. Con `demo: true` se
+ * cargan esos datos, y eso es lo que usan las pruebas y las capturas.
+ */
+export function createSocialState(options: { demo?: boolean } = {}): SocialState {
+  const base: SocialState = {
     version: SOCIAL_VERSION,
     profile: { ...DEFAULT_GAMER_PROFILE },
-    posts: seedPosts(),
-    tournaments: seedTournaments(),
+    posts: [],
+    tournaments: [],
     safety: { ...SAFE_DEFAULTS },
     reports: [],
     blockedDomains: ['discord-nitro.gift', 'steamcommunity-gift.com', 'free-rux.net', 'free-robux.net'],
   };
+  if (!options.demo) return base;
+  return { ...base, posts: seedPosts(), tournaments: seedTournaments() };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -269,8 +281,8 @@ export function useSocialState(): SocialState {
   return useSyncExternalStore(subscribeSocial, getSocialState, getSocialState);
 }
 
-export function resetSocialForTests(): void {
-  state = createSocialState();
+export function resetSocialForTests(options: { demo?: boolean } = {}): void {
+  state = createSocialState(options);
   listeners.forEach((l) => l());
 }
 

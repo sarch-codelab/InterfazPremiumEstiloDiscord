@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import App from './App';
 import { resetSocialForTests } from './store/social';
+import { actions } from './store/store';
 
 beforeEach(() => {
   localStorage.clear();
-  resetSocialForTests();
+  // Datos de ejemplo explícitos, solo para la prueba. En producción el
+  // arranque es vacío a propósito: antes los servidores y amigos inventados
+  // eran lo primero que veía cualquiera al entrar.
+  actions.resetAll({ demo: true });
+  resetSocialForTests({ demo: true });
   window.location.hash = '#/';
 });
 
