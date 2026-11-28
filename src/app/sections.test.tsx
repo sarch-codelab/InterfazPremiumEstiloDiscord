@@ -5,8 +5,6 @@ import { resetSocialForTests } from './store/social';
 
 beforeEach(() => {
   localStorage.clear();
-    // La app arranca por `#/auth`; aquí ya se ha decidido entrar.
-    localStorage.setItem('ryvak:entry-decided', '1');
   resetSocialForTests();
   window.location.hash = '#/';
 });
@@ -19,7 +17,8 @@ function goTo(hash: string) {
 describe('navegación a las secciones del producto', () => {
   it('abre Buscar grupo desde el enlace de la barra', async () => {
     render(<App />);
-    const rail = screen.getByRole('navigation', { name: 'Navegación principal' });
+    // La sesión se resuelve en un microtask: hasta entonces se ve el splash.
+    const rail = await screen.findByRole('navigation', { name: 'Navegación principal' });
     fireEvent.click(within(rail).getByRole('button', { name: 'Buscar grupo' }));
     expect(await screen.findByRole('heading', { name: 'Buscar grupo' })).toBeInTheDocument();
   });
@@ -59,8 +58,10 @@ describe('navegación a las secciones del producto', () => {
     expect(screen.getByRole('button', { name: /Medir rendimiento ahora/ })).toBeInTheDocument();
   });
 
-  it('sin backend, el acceso explica el modo local y no rompe', async () => {
+  it('sin backend, ajustes explica que la cuenta necesita servidor', async () => {
     render(<App />);
+    // Esperar a que la sesión resuelva: antes solo hay splash.
+    await screen.findByRole('navigation', { name: 'Navegación principal' });
     goTo('#/seguridad');
     // Abre ajustes por el botón de configuración del panel de usuario.
     const settingsButtons = screen.getAllByRole('button', { name: /configuraci/i });
@@ -72,6 +73,8 @@ describe('navegación a las secciones del producto', () => {
     // El texto está partido en varios nodos: se comprueba el contenido del panel.
     expect(dialog.textContent).toContain('Modo local (sin servidor)');
     expect(dialog.textContent).toContain('Tu cuenta');
+    // Con sesión iniciada (simulada) y sin backend, el panel muestra la cuenta.
+    expect(dialog.textContent).toContain('Sesión iniciada como');
   });
 });
 

@@ -1,6 +1,7 @@
 import '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { __setSessionForTests } from '../app/lib/backend';
 
 /**
  * Aislamiento de red.
@@ -12,10 +13,26 @@ import { afterEach, beforeEach, vi } from 'vitest';
  * Los tests que necesitan backend lo declaran con `vi.stubEnv` y una URL de
  * ejemplo (`https://ejemplo.supabase.co`), nunca el proyecto real.
  */
+
+/**
+ * Sesión simulada.
+ *
+ * El acceso está cerrado: sin sesión solo se ve el login. Cualquier test que
+ * monte la app necesita una, así que se pone aquí una vez en lugar de repetir
+ * el truco en cada archivo. Los tests del login la quitan a propósito.
+ */
+export const TEST_USER = {
+  id: 'test-user',
+  email: 'jugador@ryvak.gg',
+  displayName: 'Jugador de Prueba',
+  handle: 'jugador',
+  avatarUrl: null,
+};
+
 beforeEach(() => {
   vi.stubEnv('VITE_SUPABASE_URL', '');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
-  localStorage.setItem('ryvak:entry-decided', '1');
+  __setSessionForTests(TEST_USER);
 });
 
 afterEach(() => {
@@ -51,9 +68,5 @@ window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 
 afterEach(() => {
   localStorage.clear();
-  // La app arranca por `#/auth` en la primera visita. Se deja la marca puesta
-  // para el siguiente test: el `localStorage.clear()` de arriba borra lo que
-  // haya dejado el test anterior, y el que prueba la pantalla de acceso la
-  // quita a propósito antes de montar.
-  localStorage.setItem('ryvak:entry-decided', '1');
+  __setSessionForTests(null);
 });

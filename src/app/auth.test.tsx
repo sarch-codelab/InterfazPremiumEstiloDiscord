@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { parseHash, routeToHash } from './store/router';
+import { __setSessionForTests } from './lib/backend';
 
 /**
  * Pantalla de acceso.
@@ -22,6 +23,8 @@ function renderAt(hash: string) {
 describe('ruta /auth', () => {
   beforeEach(() => {
     localStorage.clear();
+    // Estos tests miran la pantalla de acceso: sin sesión.
+    __setSessionForTests(null);
     window.location.hash = '#/';
   });
 
@@ -36,21 +39,30 @@ describe('ruta /auth', () => {
     expect(screen.getByRole('button', { name: /continuar con discord/i })).toBeDefined();
   });
 
-  it('abre directamente en #/auth aunque ya se haya entrado antes', async () => {
-    localStorage.setItem('ryvak:entry-decided', '1');
+  it('#/auth abre directo aunque haya un token viejo guardado', async () => {
+    // Un token corrupto o vencido no debe dejar la app en un estado raro.
+    localStorage.setItem('ryvak-auth', 'basura');
     renderAt('#/auth');
     expect(await screen.findByRole('heading', { name: /entra a ryvak/i })).toBeDefined();
   });
 
-  it('"volver" deja usar la app en modo local y no vuelve a interrumpir', async () => {
+  it('sin sesión no hay forma de entrar a la app', async () => {
     renderAt('#/');
     await screen.findByRole('heading', { name: /entra a ryvak/i });
 
-    fireEvent.click(screen.getByRole('button', { name: /volver/i }));
+    // Regresión: había un botón "Volver" que llevaba a la app sin cuenta y
+    // convertía el login en decorativo.
+    expect(screen.queryByRole('button', { name: /volver/i })).toBeNull();
+    // Tampoco hay enlace dentro de la app.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /buscar/i })).toBeNull();
+  });
 
-    // Ya se ve la app: aparece el buscador de la barra lateral.
-    await waitFor(() => expect(screen.getByRole('searchbox')).toBeDefined());
-    expect(localStorage.getItem('ryvak:entry-decided')).toBe('1');
+  it('la app no se pinta mientras no se sabe si hay sesión', async () => {
+    renderAt('#/');
+    // Antes de resolver, solo el splash: nunca el contenido de la app.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
   });
 
   it('cambia entre entrar y crear cuenta', async () => {
@@ -96,5 +108,47 @@ describe('ruta /auth', () => {
     fireEvent.click(submit);
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.getByRole('alert').textContent).toMatch(/servidor/i);
+  });
+});
+
+describe('el acceso no se puede saltar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    __setSessionForTests(null);
+  });
+
+  // El fallo original: se pulsaba "Volver" y se entraba sin cuenta.
+  // Estos casos fijan que ninguna ruta, token ni marca vieja abre la app.
+  const rutas = ['#/', '#/lfg', '#/torneos', '#/perfil', '#/seguridad', '#/rendimiento', '#/c/uno/dos', '#/dm/x'];
+
+  for (const hash of rutas) {
+    it(`sin sesión, ${hash} no muestra la app`, async () => {
+      renderAt(hash);
+      await screen.findByRole('heading', { name: /entra a ryvak/i });
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(screen.queryByRole('navigation', { name: 'Navegación principal' })).toBeNull();
+    });
+  }
+
+  it('una marca de "ya entré" guardada a mano no sirve de nada', async () => {
+    // Cualquiera puede escribir en localStorage desde la consola.
+    localStorage.setItem('ryvak:entry-decided', '1');
+    localStorage.setItem('app-seen-splash', '1');
+    renderAt('#/lfg');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('no queda ningún botón que lleve a la app sin cuenta', async () => {
+    renderAt('#/auth');
+    await screen.findByRole('heading', { name: /entra a ryvak/i });
+
+    for (const boton of screen.getAllByRole('button')) {
+      const texto = (boton.textContent ?? '').toLowerCase();
+      expect(texto).not.toMatch(/modo local|sin cuenta|saltar|volver$/);
+    }
+    // El único enlace es el logo, y sale del sitio, no a la app.
+    const enlaces = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(enlaces).toEqual(['/']);
   });
 });

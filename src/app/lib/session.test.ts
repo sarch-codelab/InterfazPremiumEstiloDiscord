@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { __setSessionForTests } from './backend';
 import {
   SIGNED_OUT_FLAG,
   clearLocalSession,
@@ -26,6 +27,8 @@ describe('cierre de sesión', () => {
     // dejaría de probar el modo local (y llamaría a Supabase de verdad).
     vi.stubEnv('VITE_SUPABASE_URL', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+    // Esta suite comprueba justo cuándo NO hay sesión.
+    __setSessionForTests(null);
   });
 
   it('borra el token de sesión guardado', () => {
