@@ -23,7 +23,8 @@
     "test:bundle": "node scripts/test-prod-bundle.mjs",
     "trace:logo": "node scripts/trace-logo.mjs",
     "gen:logo": "node scripts/gen-logo-tsx.mjs",
-    "logo": "npm run trace:logo && npm run gen:logo"
+    "logo": "npm run trace:logo && npm run gen:logo",
+    "generate:ringtone": "node scripts/generate-ringtone.mjs"
   },
   "dependencies": {
     "@radix-ui/react-popover": "1.1.6",
