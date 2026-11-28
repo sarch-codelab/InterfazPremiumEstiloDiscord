@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import App from './App';
-import { actions, setRemoteUserId } from './store/store';
+import { actions, getState, mergeRemote, setRemoteUserId } from './store/store';
 import { resetSocialForTests } from './store/social';
 
 /**
@@ -92,6 +92,52 @@ describe('tus mensajes no salen como Desconocido', () => {
     // Tu nombre, no "Desconocido".
     expect(screen.queryByText('Desconocido')).toBeNull();
     expect(screen.getAllByText('Sarch').length).toBeGreaterThan(0);
+
+    setRemoteUserId(null);
+  });
+});
+
+describe('el caso de la captura: perfil bajo "me" y mensaje con uuid', () => {
+  /**
+   * Reproduce el orden real del arranque: el perfil se aplica antes de que la
+   * sesión diga el uuid. El mensaje que llega de la base trae tu uuid como
+   * autor, así que hay que resolverlo a tu usuario aunque todavía esté
+   * guardado bajo `me`. Sin esto: «Desconocido» con tu nombre abajo, en tu
+   * tarjeta.
+   */
+  it('un mensaje con tu uuid se resuelve a tu nombre, no como Desconocido', async () => {
+    actions.resetAll({ demo: true });
+    // 1) Llega el perfil, todavía sin uuid (así arranca de verdad).
+    actions.updateProfile({ name: 'elsanchezok', handle: 'david.asphaltro9', avatar: null });
+    expect(getState().users['me']).toBeDefined();
+
+    // 2) Llegan los mensajes de la base con tu uuid como autor.
+    mergeRemote({
+      messages: {
+        'code-1': [
+          {
+            id: 'm-uuid',
+            conversationId: 'code-1',
+            authorId: 'uuid-mio',
+            authorName: 'elsanchezok',
+            content: 'Mensaje real',
+            createdAt: Date.now(),
+            editedAt: null,
+          },
+        ],
+      },
+    });
+
+    // 3) Y ahora sí se conoce la sesión.
+    setRemoteUserId('uuid-mio');
+
+    window.location.hash = '#/c/srv-code/code-1';
+    render(<App />);
+    await screen.findByLabelText('Navegación principal');
+
+    await waitFor(() => expect(screen.getByText('Mensaje real')).toBeInTheDocument());
+    expect(screen.queryByText('Desconocido')).toBeNull();
+    expect(screen.getAllByText('elsanchezok').length).toBeGreaterThan(0);
 
     setRemoteUserId(null);
   });

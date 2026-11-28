@@ -266,32 +266,36 @@ export function ChannelSidebar({
           un menú y no lo era. Ahora abre la gestión de miembros y roles, que es
           lo que de verdad hace falta desde aquí.
         */}
-        <button
-          type="button"
-          onClick={onOpenMembers}
-          disabled={!server.isRemote || !onOpenMembers}
-          aria-label={`Miembros y roles de ${server.name}`}
-          className="flex items-center gap-2 min-w-0 rounded-md px-1.5 py-1 hover:bg-(--app-bg-3)/60 disabled:pointer-events-none transition-colors"
-        >
+        {/* El botón de volver va FUERA del botón del nombre: un <button> dentro
+            de otro es HTML inválido y el navegador puede tragarse el clic. */}
+        <div className="flex items-center gap-1 min-w-0">
           <IconButton label="Volver a Inicio" size="sm" onClick={onBack} className="md:hidden">
             <ArrowLeft className="w-5 h-5" aria-hidden />
           </IconButton>
-          <h1 className="font-semibold text-(--app-text) truncate text-sm">{server.name}</h1>
-          {myRole && (
-            <span
-              className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
-                myRole === 'owner'
-                  ? 'bg-[#F5B324]/15 text-[#F5B324]'
-                  : myRole === 'admin'
-                    ? 'bg-[#9D6BFF]/15 text-[#9D6BFF]'
-                    : 'bg-(--app-bg-3) text-(--app-text)/60'
-              }`}
-            >
-              {ROLE_LABEL[myRole]}
-            </span>
-          )}
-          <ChevronDown className="w-4 h-4 text-(--app-text)/60 flex-shrink-0" aria-hidden />
-        </button>
+          <button
+            type="button"
+            onClick={onOpenMembers}
+            disabled={!server.isRemote || !onOpenMembers}
+            aria-label={`Miembros y roles de ${server.name}`}
+            className="flex items-center gap-2 min-w-0 rounded-md px-1.5 py-1 hover:bg-(--app-bg-3)/60 disabled:pointer-events-none transition-colors"
+          >
+            <h1 className="font-semibold text-(--app-text) truncate text-sm">{server.name}</h1>
+            {myRole && (
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                  myRole === 'owner'
+                    ? 'bg-[#F5B324]/15 text-[#F5B324]'
+                    : myRole === 'admin'
+                      ? 'bg-[#9D6BFF]/15 text-[#9D6BFF]'
+                      : 'bg-(--app-bg-3) text-(--app-text)/60'
+                }`}
+              >
+                {ROLE_LABEL[myRole]}
+              </span>
+            )}
+            <ChevronDown className="w-4 h-4 text-(--app-text)/60 flex-shrink-0" aria-hidden />
+          </button>
+        </div>
         <IconButton label="Ajustes del servidor" size="sm" onClick={onOpenSettings}>
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
@@ -386,7 +390,12 @@ export function ChannelSidebar({
 
       {/* Panel de usuario mini (móvil) */}
       <div className="md:hidden relative flex items-center gap-2 px-3 py-2 border-t border-white/10">
-        <img src={userRowBg} alt="" aria-hidden className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" />
+        <img
+          src={userRowBg}
+          alt=""
+          aria-hidden
+          className="absolute inset-0 w-full h-full opacity-30 pointer-events-none"
+        />
         <div className="relative">
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-xs font-semibold text-white">
             {profileName
@@ -403,7 +412,12 @@ export function ChannelSidebar({
         <span className="relative text-sm font-medium text-(--app-text) truncate">
           {profileName || 'Tu cuenta'}
         </span>
-        <IconButton label="Abrir configuración" size="sm" className="relative ml-auto" onClick={onOpenSettings}>
+        <IconButton
+          label="Abrir configuración"
+          size="sm"
+          className="relative ml-auto"
+          onClick={onOpenSettings}
+        >
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
       </div>
@@ -543,7 +557,10 @@ export function ChannelSidebar({
             {createError}
           </p>
         )}
-        <label htmlFor="new-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
+        <label
+          htmlFor="new-channel"
+          className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2"
+        >
           Nombre del canal
         </label>
         <div className="flex items-center gap-2 bg-(--app-bg-2) rounded-lg px-3 border border-white/10 focus-within:border-[#7C3AED]/60">
@@ -586,7 +603,10 @@ export function ChannelSidebar({
           </>
         }
       >
-        <label htmlFor="rename-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
+        <label
+          htmlFor="rename-channel"
+          className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2"
+        >
           Nuevo nombre
         </label>
         <input
@@ -629,8 +649,8 @@ export function ChannelSidebar({
         }
       >
         <p className="text-sm text-(--app-text)/85">
-          ¿Seguro que quieres eliminar <strong>#{deleteTarget?.name}</strong>? Se borrarán también sus
-          mensajes. Esta acción no se puede deshacer.
+          ¿Seguro que quieres eliminar <strong>#{deleteTarget?.name}</strong>? Se borrarán también
+          sus mensajes. Esta acción no se puede deshacer.
         </p>
         {deleteError && (
           <p role="alert" className="mt-3 text-sm text-[#ff8a8d]">
@@ -719,7 +739,9 @@ function ChannelButton({
       }`}
     >
       <Icon className="w-4 h-4 text-(--app-text)/50 flex-shrink-0" aria-hidden />
-      <span className={`text-sm truncate flex-1 text-left ${bold ? 'font-semibold text-(--app-text)' : 'font-medium'}`}>
+      <span
+        className={`text-sm truncate flex-1 text-left ${bold ? 'font-semibold text-(--app-text)' : 'font-medium'}`}
+      >
         {channel.name}
       </span>
       {muted && <VolumeX className="w-3.5 h-3.5 text-(--app-text)/40" aria-label="Silenciado" />}

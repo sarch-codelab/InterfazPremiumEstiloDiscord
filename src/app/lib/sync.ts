@@ -149,6 +149,18 @@ export async function pullAll(): Promise<boolean> {
         return false;
       }
     }
+    /*
+     * Los espacios que llegan de la base **son** tus espacios.
+     *
+     * `mergeRemote` cambia la lista entera por la remota, que es lo correcto:
+     * antes, si la base no devolvía nada, la interfaz seguía enseñando espacios
+     * guardados de una sesión anterior. Eso producía lo peor posible: un
+     * espacio en el menú en el que no eres miembro, con nombre y canales
+     * visibles y un chat en el que no puedes escribir.
+     *
+     * Si la lista viene vacía y hay sesión, arriba se crea «Mi espacio». Si no
+     * hay sesión, ni se llega aquí.
+     */
     if (remoteSpaces.length > 0) {
       mergeRemote({ servers: remoteSpaces, ownerId: session?.id ?? null });
     }

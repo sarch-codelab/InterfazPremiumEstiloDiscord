@@ -63,6 +63,14 @@ export default function App() {
   /** Tu rol en el espacio activo. `null` mientras se resuelve o sin sesión. */
   const [myRole, setMyRole] = useState<SpaceRole | null>(null);
   /**
+   * Si el rol ya se consultó para el espacio abierto.
+   *
+   * Sin esta bandera no se puede distinguir «todavía no lo sé» de «no eres
+   * miembro», y avisar antes de tiempo enseñaría un candado a quien sí está
+   * dentro durante el primer parpadeo.
+   */
+  const [roleResolved, setRoleResolved] = useState(false);
+  /**
    * Reproductor: oculto hasta que haya música.
    *
    * Antes se montaba siempre (`useState(true)`) y ocupaba una franja fija
@@ -255,12 +263,16 @@ export default function App() {
     const userId = getRemoteUserId();
     if (!spaceId || !userId) {
       setMyRole(null);
+      // Un espacio local no tiene membresía que resolver: no hay nada que avisar.
+      setRoleResolved(!spaceId);
       return;
     }
     let alive = true;
+    setRoleResolved(false);
     void fetchMyRole(spaceId, userId).then((role) => {
       if (!alive) return;
       setMyRole(role);
+      setRoleResolved(true);
       // Se cachea para que el store no deje crear canales sin permiso.
       setMyRoleForSpace(spaceId, role);
     });
@@ -451,6 +463,8 @@ export default function App() {
           onBack={goHome}
           onToggleMembers={() => setMembersOpen((v) => !v)}
           membersOpen={membersOpen}
+          myRole={myRole}
+          roleResolved={roleResolved && resolvedChannel.server.isRemote === true}
         />
       );
     }
