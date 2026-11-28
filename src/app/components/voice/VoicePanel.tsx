@@ -28,10 +28,20 @@ import { isSfuConfigured, type SfuPeerInfo } from '../../lib/sfu';
 import {
   leaveVoicePresence,
   listVoicePresence,
+  subscribeVoicePresence,
   subscribeVoiceSignals,
   upsertVoicePresence,
   sendVoiceSignal,
 } from '../../lib/backend';
+import {
+  getRingtoneVolume,
+  isRingtoneEnabled,
+  ring,
+  setRingtoneEnabled,
+  setRingtoneVolume,
+  startTone,
+  stopRing,
+} from '../../lib/ringtone';
 import { OWN_USER_ID } from '../../store/store';
 import { IconButton } from '../ui/IconButton';
 
@@ -67,6 +77,10 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
   const [sharing, setSharing] = useState(false);
   const [shareOwner, setShareOwner] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [ringVolume, setRingVolume] = useState(getRingtoneVolume);
+  const [ringOn, setRingOn] = useState(isRingtoneEnabled);
+  /** Quién estaba en la sala cuando entré: se usa para distinguir entradas. */
+  const knownPeers = useRef<Set<string>>(new Set());
   const screenRef = useRef<HTMLVideoElement | null>(null);
 
   const supported = isVoiceSupported();
@@ -95,6 +109,7 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
     engineRef.current = engine;
     engine.setPrefs(prefs);
 
+    let unsubPresence: (() => void) | null = null;
     void (async () => {
       // `join` ya pide el micrófono. Volver a llamarlo aquí encendía dos veces
       // el dispositivo y dejaba el primero huérfano.
@@ -172,12 +187,44 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
       if (!joined) return;
       setDevices(await listAudioInputs());
       if (remote) {
+        // Quién ya estaba: si hay alguien, esto es una llamada de grupo y suena
+        // el golpe corto. Si la sala estaba vacía, no hay llamada todavía.
+        const present = await listVoicePresence(roomId);
+        if (present.ok) {
+          knownPeers.current = new Set(
+            present.data.map((p) => p.userId).filter((id) => id !== OWN_USER_ID),
+          );
+          if (knownPeers.current.size > 0) void startTone();
+        }
+
+        /**
+         * Aviso de entrada: suena cuando OTRA persona aparece después de mí.
+         *
+         * Se compara con lo que ya conocía en vez de sonar en cada evento: el
+         * propio alta de presencia también emite un INSERT, y sonaría al entrar
+         * tú solo.
+         */
+        unsubPresence = await subscribeVoicePresence(roomId, (event, userId, display) => {
+          if (userId === OWN_USER_ID) return;
+          if (event === 'enter') {
+            if (knownPeers.current.has(userId)) return;
+            knownPeers.current.add(userId);
+            void ring();
+            setDetail(`${display} se unió a la llamada`);
+            return;
+          }
+          knownPeers.current.delete(userId);
+          stopRing();
+        });
+
         setTransport(engine.getTransport());
         setPeers(engine.getPeers());
       }
     })();
 
     return () => {
+      stopRing();
+      unsubPresence?.();
       void leaveVoicePresence(roomId, OWN_USER_ID);
       engine.destroy();
       engineRef.current = null;
@@ -577,6 +624,41 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
                 className="w-full accent-[#A3F51E]"
               />
             </label>
+
+            <fieldset className="space-y-1.5">
+              <legend className="text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1">
+                Tono de llamada
+              </legend>
+              <Toggle
+                label="Midnight Circuit"
+                hint="Suena cuando alguien se une a tu llamada"
+                checked={ringOn}
+                onChange={(v) => {
+                  setRingtoneEnabled(v);
+                  setRingOn(v);
+                }}
+              />
+              <label className="block">
+                <span className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1">
+                  Volumen del tono
+                  <span className="tabular-nums">{Math.round(ringVolume * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(ringVolume * 100)}
+                  onChange={(e) => {
+                    const value = Number(e.target.value) / 100;
+                    setRingtoneVolume(value);
+                    setRingVolume(value);
+                  }}
+                  disabled={!ringOn}
+                  aria-label="Volumen del tono de llamada"
+                  className="w-full accent-[#7C3AED] disabled:opacity-40"
+                />
+              </label>
+            </fieldset>
 
             <fieldset className="space-y-1.5">
               <legend className="text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1">

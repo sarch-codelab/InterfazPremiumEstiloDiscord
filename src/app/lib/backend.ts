@@ -877,6 +877,42 @@ export async function listVoicePresence(
   );
 }
 
+/**
+ * Escucha quién entra y sale de una sala de voz.
+ *
+ * Es lo que permite avisar de una llamada: la tabla `nx_voice_presence` ya está
+ * en la publicación de Realtime, así que un INSERT es "alguien entró" y un
+ * DELETE "alguien salió". Devuelve la limpieza.
+ */
+export async function subscribeVoicePresence(
+  roomId: string,
+  handler: (event: 'enter' | 'leave', userId: string, display: string) => void,
+): Promise<() => void> {
+  const client = await getClient();
+  if (!client) return () => undefined;
+
+  const channel = client
+    .channel(`voice-presence:${roomId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'nx_voice_presence', filter: `room_id=eq.${roomId}` },
+      (payload) => {
+        const row = (payload.new ?? payload.old) as { user_id?: string; display?: string };
+        if (!row?.user_id) return;
+        handler(
+          payload.eventType === 'DELETE' ? 'leave' : 'enter',
+          String(row.user_id),
+          String(row.display ?? 'Alguien'),
+        );
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
 export async function leaveVoicePresence(roomId: string, userId: string): Promise<void> {
   const client = await getClient();
   if (!client) return;

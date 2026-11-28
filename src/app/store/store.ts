@@ -3,7 +3,13 @@ import type { AppState, Message, Profile, Reaction, Server, ThemeId } from '../t
 import { createInitialState, OWN_USER_ID, STATE_VERSION, STORAGE_KEY } from './seed';
 import type { RemoteMessage } from '../lib/backend';
 import { pushMessage } from '../lib/sync';
-import { createChannelRemote, createSpace } from '../lib/backend';
+import {
+  createChannelRemote,
+  createSpace,
+  deleteRemoteMessage,
+  editRemoteMessage,
+} from '../lib/backend';
+import { isBackendConfigured } from '../lib/supabaseClient';
 
 /* -------------------------------------------------------------------------- */
 /* Persistencia segura (localStorage puede fallar en modo privado o con       */
@@ -474,9 +480,23 @@ export const actions = {
     }, 600);
   },
 
+  /**
+   * Edita un mensaje.
+   *
+   * Se aplica en local primero (la UI responde al instante) y **después** se
+   * escribe en el servidor. Antes solo existía la parte local: editabas y lo
+   * veías editado, pero a todo el mundo le seguía apareciendo el original.
+   *
+   * Si el guardado remoto falla, se revierte en local: es mejor que la persona
+   * vea "no se pudo" a que crea que editó algo que nadie más ve.
+   */
   editMessage(conversationId: string, messageId: string, content: string) {
     const text = content.trim();
     if (!text) return;
+
+    const previous = state.messages[conversationId]?.find((m) => m.id === messageId);
+    if (!previous) return;
+
     setState((s) => ({
       ...s,
       messages: {
@@ -486,9 +506,33 @@ export const actions = {
         ),
       },
     }));
+
+    if (!isBackendConfigured()) return;
+
+    void editRemoteMessage(messageId, text).then((result) => {
+      if (result.ok) return;
+      setState((s) => ({
+        ...s,
+        messages: {
+          ...s.messages,
+          [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
+            m.id === messageId ? { ...m, content: previous.content, editedAt: previous.editedAt } : m,
+          ),
+        },
+      }));
+    });
   },
 
+  /**
+   * Borra un mensaje, con el mismo patrón: local inmediato y remoto detrás.
+   *
+   * Si el remoto falla, el mensaje vuelve a su sitio en vez de desaparecer solo
+   * para quien lo borró.
+   */
   deleteMessage(conversationId: string, messageId: string) {
+    const previous = state.messages[conversationId]?.find((m) => m.id === messageId);
+    if (!previous) return;
+
     setState((s) => ({
       ...s,
       messages: {
@@ -496,6 +540,21 @@ export const actions = {
         [conversationId]: (s.messages[conversationId] ?? []).filter((m) => m.id !== messageId),
       },
     }));
+
+    if (!isBackendConfigured()) return;
+
+    void deleteRemoteMessage(messageId).then((result) => {
+      if (result.ok) return;
+      setState((s) => ({
+        ...s,
+        messages: {
+          ...s.messages,
+          [conversationId]: [...(s.messages[conversationId] ?? []), previous].sort(
+            (a, b) => a.createdAt - b.createdAt,
+          ),
+        },
+      }));
+    });
   },
 
   toggleReaction(conversationId: string, messageId: string, emoji: string) {
