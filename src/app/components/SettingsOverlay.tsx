@@ -25,6 +25,13 @@ import {
   type PushState,
 } from '../lib/push';
 import { isBackendConfigured } from '../lib/supabaseClient';
+import {
+  getMessageVolume,
+  isMessageSoundEnabled,
+  playMessageSound,
+  setMessageSoundEnabled,
+  setMessageVolume,
+} from '../lib/notificationSound';
 import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import {
   resolveImageUrl,
@@ -118,8 +125,79 @@ function NotificationsSection() {
     setBusy(false);
   };
 
+  // Estado local del sonido: se lee al montar y se persiste en cada cambio.
+  const [soundOn, setSoundOn] = useState(() => isMessageSoundEnabled());
+  const [soundVolume, setSoundVolume] = useState(() => Math.round(getMessageVolume() * 100));
+  const [testDone, setTestDone] = useState<string | null>(null);
+
   return (
-    <section className="max-w-2xl bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+    <div className="max-w-2xl space-y-5">
+    <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+      <h3 className="font-semibold text-(--app-text) mb-1">Sonido de mensajes</h3>
+      <p className="text-sm text-(--app-text)/70 mb-4">
+        Suena cuando llega un mensaje de otra persona. Es el mismo motivo que el tono de llamada, en
+        dos notas cortas.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <label className="flex items-center gap-2.5 text-sm text-(--app-text)/85 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={soundOn}
+            onChange={(e) => {
+              const on = e.target.checked;
+              setSoundOn(on);
+              setMessageSoundEnabled(on);
+              if (on) void playMessageSound();
+            }}
+            className="w-4 h-4 accent-[#7C3AED]"
+          />
+          Sonar al recibir un mensaje
+        </label>
+
+        <label className="flex items-center gap-2 text-sm text-(--app-text)/85">
+          <span className="text-(--app-text)/60">Volumen</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={soundVolume}
+            disabled={!soundOn}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              setSoundVolume(value);
+              setMessageVolume(value / 100);
+            }}
+            onMouseUp={() => void playMessageSound()}
+            aria-label="Volumen del sonido de mensajes"
+            className="w-32 accent-[#7C3AED] disabled:opacity-40"
+          />
+          <span className="tabular-nums w-9 text-(--app-text)/60">{soundVolume}%</span>
+        </label>
+
+        <button
+          type="button"
+          onClick={async () => {
+            // Probar es la única forma de saber si el navegador lo bloquea.
+            const played = await playMessageSound();
+            setTestDone(played ? 'ok' : 'blocked');
+            window.setTimeout(() => setTestDone(null), 3000);
+          }}
+          className="px-3 py-1.5 rounded-lg bg-(--app-bg-3) hover:bg-(--app-bg-4) text-sm text-(--app-text) transition-colors"
+        >
+          Probar sonido
+        </button>
+      </div>
+
+      {testDone === 'blocked' && (
+        <p className="mt-3 text-xs text-[#F5B324]">
+          El navegador bloqueó el audio. Pulsa cualquier botón de la app y vuelve a probar.
+        </p>
+      )}
+      {testDone === 'ok' && <p className="mt-3 text-xs text-[#A3F51E]">Ahí lo tienes.</p>}
+    </section>
+
+    <section className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
       <h3 className="font-semibold text-(--app-text) mb-1">Notificaciones del sistema</h3>
       <p className="text-sm text-(--app-text)/70 mb-4">
         Recibe un aviso en el móvil o en el escritorio cuando te escriban, aunque la app esté cerrada.
@@ -168,6 +246,7 @@ function NotificationsSection() {
 
       {error && <p className="mt-3 text-sm text-[#F04452]">{error}</p>}
     </section>
+    </div>
   );
 }
 

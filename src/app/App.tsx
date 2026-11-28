@@ -36,6 +36,7 @@ import { safeGetItem, setBackendSession } from './store/store';
 import { player } from './lib/audio';
 import { getSyncState, rememberAccount, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
+import { setVisibleConversation, startLiveMessages, stopLiveMessages } from './lib/liveMessages';
 
 const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 380;
@@ -215,6 +216,31 @@ export default function App() {
     const user = dm ? state.users[dm.userId] : undefined;
     return dm && user ? { dm, user } : null;
   }, [route, state.dms, state.users]);
+
+  /**
+   * Mensajes en vivo.
+   *
+   * Antes no había ninguna suscripción: lo que escribía otra persona no
+   * aparecía hasta recargar. Se abren los canales de todos los servidores
+   * conocidos, porque la barra lateral puede mostrar avisos de cualquiera de
+   * ellos, no solo del que está abierto.
+   */
+  useEffect(() => {
+    if (!account) {
+      stopLiveMessages();
+      return;
+    }
+    const ids = state.servers.flatMap((server) =>
+      server.channels.filter((c) => c.type === 'text').map((c) => c.id),
+    );
+    void startLiveMessages(ids);
+  }, [account, state.servers]);
+
+  // Qué canal está delante: si llega un mensaje ahí, no suena el aviso.
+  useEffect(() => {
+    setVisibleConversation(resolvedChannel?.channel.id ?? resolvedDm?.dm.id ?? null);
+    return () => setVisibleConversation(null);
+  }, [resolvedChannel, resolvedDm]);
 
   // Sincroniza el servidor activo cuando la URL apunta a otro.
   useEffect(() => {

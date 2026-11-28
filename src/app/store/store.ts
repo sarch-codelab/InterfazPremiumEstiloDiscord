@@ -142,6 +142,37 @@ export function getRemoteUserId(): string | null {
 }
 
 /**
+ * Aplica un mensaje que llega en vivo desde otra persona.
+ *
+ * Dos cosas importantes:
+ *  - **No duplica**: si el mensaje ya está (porque lo enviaste tú y volvió como
+ *    confirmación), se actualiza en su sitio.
+ *  - **No resucita borrados**: si no está la conversación no se crea de cero.
+ */
+export function mergeLiveMessage(conversationId: string, remote: RemoteMessage): void {
+  setState((s) => {
+    const rows = s.messages[conversationId];
+    if (!rows) return s;
+
+    const incoming: Message = {
+      id: remote.id,
+      authorId: remote.authorId,
+      content: remote.content,
+      createdAt: remote.createdAt,
+      reactions: [],
+      editedAt: remote.editedAt ?? undefined,
+    };
+
+    const exists = rows.some((m) => m.id === remote.id);
+    const next = exists
+      ? rows.map((m) => (m.id === remote.id ? { ...incoming, reactions: m.reactions } : m))
+      : [...rows, incoming];
+
+    return { ...s, messages: { ...s.messages, [conversationId]: next.sort((a, b) => a.createdAt - b.createdAt) } };
+  });
+}
+
+/**
  * Copia el perfil remoto a `state.profile`.
  *
  * Antes esto solo se aplicaba si el nombre local estaba vacío o era el

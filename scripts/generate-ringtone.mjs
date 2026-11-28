@@ -134,8 +134,29 @@ function callStart() {
   return out;
 }
 
+/**
+ * Aviso de mensaje nuevo.
+ *
+ * Mismo timbre de campana y misma tónica, pero dos notas y 0,32 s: un mensaje
+ * llega muchas veces y un tono largo se convierte en una tortura. La segunda
+ * nota sube (A5 -> E6) para que se distinga del tono de llamada, que baja.
+ */
+function messagePing() {
+  const duration = 0.34;
+  const out = new Float32Array(Math.floor(duration * SAMPLE_RATE));
+  bell(out, 0.0, 69 + 12, 0.34, 0.32); // A5
+  bell(out, 0.085, 69 + 19, 0.26, 0.25); // E6
+  // Cola de silencio corta con caída: sin esto el corte final se oye como click.
+  const tail = Math.floor(0.04 * SAMPLE_RATE);
+  for (let i = 0; i < tail; i += 1) {
+    out[out.length - 1 - i] *= i / tail;
+  }
+  return out;
+}
+
 writeWav(join(outDir, 'ringtone-midnight-circuit.wav'), ringtone());
 writeWav(join(outDir, 'call-start.wav'), callStart());
+writeWav(join(outDir, 'message-ping.wav'), messagePing());
 
 const ring = ringtone();
 console.log(
