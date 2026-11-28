@@ -22,7 +22,10 @@ function setEnv() {
 describe('cierre de sesión', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.unstubAllEnvs();
+    // Sin backend: `unstubAllEnvs` restauraría el `.env` real y esta suite
+    // dejaría de probar el modo local (y llamaría a Supabase de verdad).
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
   });
 
   it('borra el token de sesión guardado', () => {

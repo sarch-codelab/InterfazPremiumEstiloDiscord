@@ -20,11 +20,12 @@
     "serve": "node scripts/serve-site.mjs",
     "sfu": "node server/sfu.mjs",
     "test:sfu": "node scripts/test-sfu.mjs",
-    "test:bundle": "node scripts/test-prod-bundle.mjs"
+    "test:bundle": "node scripts/test-prod-bundle.mjs",
+    "trace:logo": "node scripts/trace-logo.mjs"
   },
   "dependencies": {
     "@radix-ui/react-popover": "1.1.6",
-    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "0.487.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "4.1.12",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "16.0.1",
@@ -46,6 +48,7 @@
     "globals": "15.11.0",
     "jsdom": "25.0.1",
     "playwright": "^1.65.1",
+    "potrace": "^2.1.8",
     "prettier": "3.3.3",
     "tailwindcss": "4.1.12",
     "tw-animate-css": "^1.3.8",

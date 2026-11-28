@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Nexo Gaming — esquema completo
+-- RYVAK — esquema completo
 -- ---------------------------------------------------------------------------
 -- Pégalo entero en Supabase → SQL Editor → New query → Run.
 -- Es idempotente: puedes ejecutarlo varias veces sin romper nada.
@@ -16,7 +16,7 @@ create table if not exists public.nx_profiles (
   display_name text not null default 'Jugador',
   handle       text not null unique,
   avatar_url   text,
-  accent       text not null default '#7C5CFF',
+  accent       text not null default '#7C3AED',
   -- Seguridad para menores: 0 = no declarado, 1 = menor, 2 = adulto
   age_bracket  smallint not null default 0 check (age_bracket in (0, 1, 2)),
   dm_policy    text not null default 'friends' check (dm_policy in ('everyone', 'friends', 'nobody')),
@@ -35,7 +35,7 @@ create table if not exists public.nx_spaces (
   name        text not null,
   slug        text not null unique,
   icon        text not null default 'N',
-  accent      text not null default '#7C5CFF',
+  accent      text not null default '#7C3AED',
   game        text,
   is_public   boolean not null default true,
   min_age     smallint not null default 0,
