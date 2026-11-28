@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, Mail } from 'lucide-react';
+import { CheckCircle2, Loader2, Mail } from 'lucide-react';
 import {
   signInWithEmail,
   signInWithMagicLink,
@@ -16,8 +16,6 @@ type Mode = 'signin' | 'signup' | 'magic' | 'done';
 interface AuthPageProps {
   /** Se llama al entrar. La app navega a la pantalla principal. */
   onAuthenticated: (user: RemoteUser) => void;
-  /** Salir sin cuenta: la app sigue en modo local. */
-  onSkip: () => void;
 }
 
 /**
@@ -25,12 +23,12 @@ interface AuthPageProps {
  *
  * Es una página completa, no un modal: entrar o registrarse es el primer paso
  * real del producto, y esconderlo tras un engranaje de ajustes no tiene
- * sentido. Se puede saltar y usar la app en modo local — no se obliga a crear
- * cuenta para mirar, pero sí para tener mensajes que viajen contigo.
+ * sentido.
  *
- * `?next=` guarda a dónde volver tras el login.
+ * No hay salida: sin sesión no se entra. El botón "Volver" que había antes
+ * dejaba pasar a la app sin cuenta, así que el login era decorativo.
  */
-export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps) {
+export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,7 +48,7 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps) {
     setNotice(null);
     if (!configured) {
       setError(
-        'Este build no tiene servidor conectado, así que no puede crear cuentas. Puedes seguir usando RYVAK en modo local.',
+        'Este build no tiene servidor conectado. Sin servidor no hay cuentas y no se puede entrar.',
       );
       return;
     }
@@ -98,7 +96,7 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps) {
     setError(null);
     if (!configured) {
       setError(
-        'Discord ya está configurado en el proyecto, pero falta encender el proveedor en Supabase. Mientras tanto puedes usar la app en modo local.',
+        'Discord está configurado en el proyecto pero falta encender el proveedor en Supabase. No se puede entrar sin él.',
       );
       return;
     }
@@ -121,17 +119,12 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps) {
 
   return (
     <div className="size-full min-h-screen overflow-y-auto bg-[#0A0A0B] text-(--app-text) font-['Inter',sans-serif] flex flex-col">
-      {/* Barra superior: volver y logo, discretos. */}
-      <header className="flex items-center justify-between px-5 py-4 shrink-0">
-        <button
-          type="button"
-          onClick={onSkip}
-          className="flex items-center gap-1.5 text-sm text-(--app-text)/60 hover:text-(--app-text) transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden />
-          Volver
-        </button>
-        <LogoWordmark height={16} />
+      {/* Sin botón de salida: esta pantalla no tiene puerta trasera. El logo
+          es un enlace al inicio del sitio, que está fuera de la app. */}
+      <header className="flex items-center justify-center px-5 py-5 shrink-0">
+        <a href="/" aria-label={`${APP_NAME} — inicio del sitio`} className="opacity-70 hover:opacity-100 transition-opacity">
+          <LogoWordmark height={16} />
+        </a>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 pb-10">
@@ -165,10 +158,10 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps) {
                 <p className="text-xs text-(--app-text)/65 leading-relaxed">{notice}</p>
                 <button
                   type="button"
-                  onClick={onSkip}
+                  onClick={() => switchMode('signin')}
                   className="mt-5 px-4 py-2 rounded-lg bg-[#1A1A1D] text-sm hover:bg-[#242428] transition-colors"
                 >
-                  Seguir en modo local
+                  Volver a entrar
                 </button>
               </div>
             ) : (

@@ -34,8 +34,6 @@ import { useHotkeys } from './lib/useHotkeys';
 import { safeGetItem } from './store/store';
 
 const SIDEBAR_MIN = 220;
-/** Marca de "el usuario ya decidió cómo entrar". Evita repetir la pantalla. */
-const ENTRY_KEY = 'ryvak:entry-decided';
 const SIDEBAR_MAX = 380;
 const SIDEBAR_KEY = 'app-sidebar-width';
 
@@ -65,12 +63,6 @@ export default function App() {
   // Hasta que no sabemos si hay sesión no se puede decidir qué mostrar: si no,
   // el usuario ve la app un instante y luego lo expulsa al login (o al revés).
   const [sessionResolved, setSessionResolved] = useState(false);
-  /**
-   * Entrada directa: en la primera visita se pasa por `#/auth`. Si el usuario
-   * pide "seguir en modo local" o ya entró, no se le vuelve a interrumpir en
-   * esta sesión del navegador.
-   */
-  const [entryDecided, setEntryDecided] = useState(() => safeGetItem(ENTRY_KEY) === '1');
 
   /* ----------------------------- tema ----------------------------------- */
   useEffect(() => {
@@ -321,34 +313,33 @@ export default function App() {
   };
 
   /* --------------------------- pantalla de acceso ------------------------ */
-  // Se muestra `#/auth` cuando el usuario lo pide explícitamente o cuando
-  // todavía no ha decidido cómo entrar. Se puede saltar: la app funciona en
-  // modo local, pero la cuenta es lo que hace que los mensajes viajen.
-  const wantsAuth = route.name === 'auth' || (!entryDecided && sessionResolved && !account);
+  // Sin sesión NO se entra. Antes había un botón "Volver" que llevaba a la app
+  // en modo local: eso convertía el login en decorativo, cualquiera pasaba sin
+  // cuenta. Ahora la única salida de esta pantalla es autenticarse.
+  //
+  // Mientras la sesión se resuelve se muestra la pantalla de carga, nunca la
+  // app: si se pintara antes de saber si hay sesión, el contenido aparecería
+  // un instante y luego saltaría al login (o al revés, delatando el estado).
+  const needsAuth = sessionResolved && !account;
 
-  const decideEntry = (skipAuth: boolean) => {
-    setEntryDecided(true);
-    if (skipAuth) {
-      try {
-        localStorage.setItem(ENTRY_KEY, '1');
-      } catch {
-        /* almacenamiento bloqueado: se preguntará otra vez, no es crítico */
-      }
+  if (!sessionResolved || needsAuth || route.name === 'auth') {
+    // Con sesión abierta, `#/auth` no tiene sentido: se manda al inicio.
+    if (sessionResolved && account && route.name === 'auth') {
+      navigate({ name: 'home' });
     }
-    if (route.name === 'auth') navigate({ name: 'home' });
-  };
-
-  if (wantsAuth) {
     return (
       <>
-        <AuthPage
-          onAuthenticated={(user) => {
-            setAccount(user);
-            decideEntry(false);
-          }}
-          onSkip={() => decideEntry(true)}
-        />
-        {booting && <LoadingScreen />}
+        {sessionResolved && !account ? (
+          <AuthPage
+            onAuthenticated={(user) => {
+              setAccount(user);
+              navigate({ name: 'home' });
+            }}
+          />
+        ) : (
+          <LoadingScreen />
+        )}
+        {!sessionResolved && <LoadingScreen />}
       </>
     );
   }

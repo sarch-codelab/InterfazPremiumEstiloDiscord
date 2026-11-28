@@ -230,7 +230,22 @@ export function clearLocalSession(): void {
 }
 
 /** Sesión activa, o `null` en modo local. */
+/**
+ * Sesión simulada para los tests.
+ *
+ * Con el acceso cerrado, cualquier test que monte la app necesita una sesión
+ * o se queda mirando el login. En vez de que cada test invente el truco (y se
+ * olvide uno), se expone aquí un único punto. En producción siempre es `null`.
+ */
+let injectedSession: RemoteUser | null = null;
+
+/** Solo para pruebas. No se llama desde la app. */
+export function __setSessionForTests(user: RemoteUser | null): void {
+  injectedSession = user;
+}
+
 export async function currentSession(): Promise<RemoteUser | null> {
+  if (injectedSession) return injectedSession;
   if (!isBackendConfigured()) return null;
   // Si el usuario cerró sesión, no se recupera nada hasta que vuelva a entrar.
   if (wasSignedOut()) return null;
