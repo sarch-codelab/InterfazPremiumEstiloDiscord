@@ -874,11 +874,17 @@ export async function fetchMessages(
  */
 export async function subscribeToConversation(
   conversationId: string,
-  handlers: { onInsert: (m: RemoteMessage) => void; onDelete: (id: string) => void },
+  handlers: {
+    onInsert: (m: RemoteMessage) => void;
+    onUpdate: (m: RemoteMessage) => void;
+    onDelete: (id: string) => void;
+  },
 ): Promise<() => void> {
   const client = await getClient();
   if (!client) return () => undefined;
 
+  // La tabla es `nx_messages`, no `messages`, y las columnas se piden igual
+  // que al leer: sin esto la suscripción no funcionaba ni de lejos.
   const channel = client
     .channel(`conv:${conversationId}`)
     .on(
@@ -886,7 +892,7 @@ export async function subscribeToConversation(
       {
         event: 'INSERT',
         schema: 'public',
-        table: 'messages',
+        table: 'nx_messages',
         filter: `conversation_id=eq.${conversationId}`,
       },
       (payload) => handlers.onInsert(mapMessage(payload.new as MessageRow)),
@@ -894,9 +900,19 @@ export async function subscribeToConversation(
     .on(
       'postgres_changes',
       {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'nx_messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => handlers.onUpdate(mapMessage(payload.new as MessageRow)),
+    )
+    .on(
+      'postgres_changes',
+      {
         event: 'DELETE',
         schema: 'public',
-        table: 'messages',
+        table: 'nx_messages',
         filter: `conversation_id=eq.${conversationId}`,
       },
       (payload) => {

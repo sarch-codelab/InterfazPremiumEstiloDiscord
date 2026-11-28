@@ -28,6 +28,29 @@ interface ServerSidebarProps {
  * arriba y separadas a propósito: son la razón por la que alguien abre esta
  * app en lugar de otra, no un ajuste escondido.
  */
+/**
+ * Indicador del elemento seleccionado, a la izquierda del rail.
+ *
+ * Tenía `rounded-r-full`, que redondea **sólo** el lado derecho. Como la barra
+ * va pegada al borde izquierdo de la pantalla, el lado izquierdo quedaba plano
+ * y se veía como un rectángulo pegado a un icono circular. Se separa 6 px del
+ * borde y se redondea por los dos lados: una pastilla, como en Discord.
+ *
+ * La altura acompaña al icono: el elemento activo se convierte en `rounded-2xl`
+ * (cuadrado redondeado), así que el indicador crece con él; en reposo es una
+ * pastilla corta.
+ */
+function RailIndicator({ active, square }: { active: boolean; square: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] rounded-full bg-white transition-all duration-200 ${
+        active ? (square ? 'h-10' : 'h-5') : 'h-2 opacity-0 group-hover:opacity-70'
+      }`}
+    />
+  );
+}
+
 export function ServerSidebar({
   servers,
   activeServerId,
@@ -94,12 +117,7 @@ export function ServerSidebar({
             </span>
           )}
         </button>
-        <span
-          aria-hidden
-          className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
-            activeView === 'home' && !activeSection ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
-          }`}
-        />
+        <RailIndicator active={activeView === 'home' && !activeSection} square={false} />
         <Tooltip text="Inicio" />
       </div>
 
@@ -140,12 +158,7 @@ export function ServerSidebar({
                 </span>
               )}
             </button>
-            <span
-              aria-hidden
-              className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
-                active ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
-              }`}
-            />
+            <RailIndicator active={active} square={false} />
             <Tooltip text={section.label} visible={railTooltip === section.id} />
           </div>
         );
@@ -176,12 +189,8 @@ export function ServerSidebar({
             >
               {server.icon}
             </button>
-            <span
-              aria-hidden
-              className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-white rounded-r-full transition-all duration-200 ${
-                active ? 'h-10' : 'h-2 opacity-0 group-hover:opacity-70'
-              }`}
-            />
+            {/* El botón activo pasa a `rounded-2xl`: el indicador lo acompaña. */}
+            <RailIndicator active={active} square />
             <Tooltip text={server.name} visible={railTooltip === server.id} />
           </div>
         );
