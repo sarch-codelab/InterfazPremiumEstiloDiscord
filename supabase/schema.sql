@@ -268,9 +268,22 @@ create policy nx_spaces_read on public.nx_spaces
     or public.nx_is_space_member(id, auth.uid())
   );
 
+-- Crear espacio: cualquiera con sesión, siempre a su nombre.
+--
+-- Faltaba esta política. La de `for all` nunca se pudo crear entera (el mismo
+-- `for all` intenta ser también INSERT), así que en producción quedó solo el
+-- UPDATE y **no había forma de insertar un espacio**. Resultado: una cuenta
+-- nueva —la de Discord, por ejemplo— no podía crear el suyo, `pullAll` se
+-- quedaba callado con la lista vacía y la interfaz seguía enseñando el último
+-- espacio guardado en el navegador: el de otra persona, público y ajeno.
+drop policy if exists nx_spaces_insert on public.nx_spaces;
+create policy nx_spaces_insert on public.nx_spaces
+  for insert to authenticated
+  with check (owner_id = auth.uid());
+
 drop policy if exists nx_spaces_write on public.nx_spaces;
 create policy nx_spaces_write on public.nx_spaces
-  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+  for update using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
 -- Canales: se leen si el espacio es visible.
 drop policy if exists nx_channels_read on public.nx_channels;
@@ -301,9 +314,24 @@ create policy nx_members_read on public.nx_members
     or public.nx_is_space_owner(space_id, auth.uid())
   );
 
+-- Alta propia: SOLO el dueño al crear su espacio. Los demás entran por
+-- `nx_redeem_invite`.
+--
+-- Esta política pasó por dos agujeros, los dos arreglados aquí:
+--   1. Era `user_id = auth.uid()` y nada más. Cualquier cuenta con sesión se
+--      insertaba como miembro de cualquier espacio conociendo su id.
+--   2. Luego exigió «una invitación con usos», pero no descuenta nada: con una
+--      invitación de un uso, llamando a la API en vez de a la app, entraba
+--      gente sin límite.
+-- La función `nx_redeem_invite` (security definer) valida caducidad y usos y
+-- suma el uso en la misma transacción. Es el único camino para unirse.
 drop policy if exists nx_members_self_insert on public.nx_members;
 create policy nx_members_self_insert on public.nx_members
-  for insert with check (user_id = auth.uid());
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and public.nx_is_space_owner(space_id, auth.uid())
+  );
 
 drop policy if exists nx_members_self_delete on public.nx_members;
 create policy nx_members_self_delete on public.nx_members
@@ -654,12 +682,15 @@ create policy nx_invites_read on public.nx_invites
   using (public.nx_is_space_member(space_id, auth.uid()));
 
 -- Crear: solo miembros del espacio, y solo a su nombre.
+-- Crear invitaciones es cosa de quien administra el espacio. Antes no se
+-- comprobaba nada: cualquier cuenta con sesión podía fabricarse una invitación
+-- para el espacio que conociera y usarla (o repartirla).
 drop policy if exists nx_invites_insert on public.nx_invites;
 create policy nx_invites_insert on public.nx_invites
   for insert to authenticated
   with check (
     created_by = auth.uid()
-    and public.nx_is_space_member(space_id, auth.uid())
+    and public.nx_can_manage(space_id, auth.uid())
   );
 
 -- Revocar: quien la creó o el dueño del espacio.

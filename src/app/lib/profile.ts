@@ -238,3 +238,83 @@ export async function fetchPeers(): Promise<ProfileResult<Record<string, RemoteP
 
   return { ok: true, data: Object.fromEntries(entries) };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Banner por enlace                                                          */
+/* -------------------------------------------------------------------------- */
+
+export type LinkImageResult =
+  | { ok: true; url: string; /** true si el enlace ya era la imagen */ direct: boolean }
+  | { ok: false; error: string };
+
+/** ¿El texto pegado es al menos un enlace http(s)? */
+export function looksLikeUrl(value: string): boolean {
+  return /^https?:\/\/\S+$/i.test(value.trim());
+}
+
+/**
+ * Resuelve el enlace de una página (Pinterest, Imgur, Tenor…) a una imagen.
+ *
+ * Se hace en el servidor por dos razones que el navegador no puede saltarse:
+ * CORS impide leer el HTML de otro dominio, y muchos enlaces no son la imagen
+ * sino una página que la contiene. `/api/imagen` devuelve o la imagen directa
+ * o la que anuncia la página (`og:image`).
+ *
+ * En desarrollo (`vite`) ese endpoint no existe; se dice claro en vez de
+ * fingir que el enlace está roto.
+ */
+export async function resolveLinkImage(rawUrl: string): Promise<LinkImageResult> {
+  const url = rawUrl.trim();
+  if (!looksLikeUrl(url)) return { ok: false, error: 'Pega un enlace que empiece por http' };
+
+  try {
+    const response = await fetch(`/api/imagen?url=${encodeURIComponent(url)}`);
+    if (!response.ok) {
+      return {
+        ok: false,
+        error:
+          'No se pudo leer el enlace. En desarrollo local esta función necesita el servidor; en la app publicada funciona.',
+      };
+    }
+    const data = (await response.json()) as
+      | { kind: 'image'; url: string }
+      | { kind: 'page'; url: string; image: string }
+      | { kind: 'error'; error: string };
+    if (data.kind === 'error') return { ok: false, error: data.error };
+    if (data.kind === 'image') return { ok: true, url: data.url, direct: true };
+    return { ok: true, url: data.image, direct: false };
+  } catch {
+    return { ok: false, error: 'No se pudo leer el enlace' };
+  }
+}
+
+/**
+ * Descarga la imagen resuelta y la convierte en `File` para reusar el mismo
+ * camino que un archivo elegido a mano: validación, recompresión y subida.
+ *
+ * Se descarga en el navegador a propósito: así la imagen acaba en el bucket
+ * igual que cualquier otra y no depende de que el sitio de origen siga vivo.
+ */
+export async function fetchImageAsFile(url: string, name = 'banner'): Promise<File | null> {
+  try {
+    /*
+     * Se baja **por el proxy**, no directo.
+     *
+     * Los CDN de Pinterest, Imgur o Tenor no mandan `access-control-allow-origin`,
+     * así que un `fetch` directo del navegador falla por CORS aunque el enlace
+     * sea perfecto. Con `?raw=1` los bytes llegan desde el mismo origen y la
+     * subida al bucket funciona siempre.
+     */
+    const proxied = url.startsWith('data:')
+      ? url
+      : `/api/imagen?raw=1&url=${encodeURIComponent(url)}`;
+    const response = await fetch(proxied);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/')) return null;
+    const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+    return new File([blob], `${name}.${ext}`, { type: blob.type });
+  } catch {
+    return null;
+  }
+}

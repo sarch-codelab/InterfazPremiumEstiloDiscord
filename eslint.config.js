@@ -26,8 +26,10 @@ export default tseslint.config(
     },
   },
   {
-    // El hook useContextMenu y el componente viven juntos a propósito.
-    files: ['src/app/components/ContextMenu.tsx'],
+    // El hook useContextMenu y el componente viven juntos a propósito. Igual
+    // con el menú global de la app: el provider, su hook y el helper de
+    // «copiar» son una sola pieza.
+    files: ['src/app/components/ContextMenu.tsx', 'src/app/components/ui/AppMenu.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   {

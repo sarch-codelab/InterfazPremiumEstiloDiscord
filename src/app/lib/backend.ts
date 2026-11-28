@@ -337,7 +337,12 @@ export function mapUser(user: SupabaseUserShape): RemoteUser {
    */
   const custom = meta.custom_claims ?? {};
   const displayName = String(
-    meta.display_name ?? meta.full_name ?? custom.global_name ?? meta.user_name ?? user.email ?? 'Jugador',
+    meta.display_name ??
+      meta.full_name ??
+      custom.global_name ??
+      meta.user_name ??
+      user.email ??
+      'Jugador',
   );
   const handle = String(
     meta.handle ?? meta.user_name ?? meta.preferred_username ?? toHandle(user.email ?? displayName),
@@ -429,17 +434,28 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
     owner_id: string | null;
   }[];
 
-  let mine = all;
-  if (session) {
-    // Quién es miembro se guarda en otra tabla; se pide solo de los espacios
-    // que la lectura dejó ver, que ya viene recortado por RLS.
-    const { data: rows } = await client
-      .from('nx_members')
-      .select('space_id')
-      .eq('user_id', session.id);
-    const memberOf = new Set((rows ?? []).map((r) => (r as { space_id: string }).space_id));
-    mine = all.filter((row) => memberOf.has(row.id) || row.owner_id === session.id);
-  }
+  /*
+   * Sin sesión, ninguno.
+   *
+   * RLS deja leer los espacios públicos (`is_public`), y la pantalla inicial
+   * ofrece crearse el suyo: si la sesión falla un instante y aquí se devolviera
+   * `all`, se entraría en el espacio público de otra persona con su nombre y
+   * sus canales. Es exactamente el «entré con Discord y estoy dentro de un
+   * espacio vacío que no es mío». Ante la duda, nada.
+   */
+  if (!session) return ok([]);
+
+  // Quién es miembro se guarda en otra tabla; se pide solo de los espacios que
+  // la lectura dejó ver, que ya viene recortado por RLS.
+  const { data: rows, error: membersError } = await client
+    .from('nx_members')
+    .select('space_id')
+    .eq('user_id', session.id);
+  // Si no se sabe de qué espacios eres miembro, no se inventa una lista: con
+  // `memberOf` vacío te quedarían solo los que posees, o ninguno.
+  if (membersError) return fail(messageOf(membersError));
+  const memberOf = new Set((rows ?? []).map((r) => (r as { space_id: string }).space_id));
+  const mine = all.filter((row) => memberOf.has(row.id) || row.owner_id === session.id);
   return ok(
     mine.map((row) => ({
       id: row.id,
@@ -541,7 +557,9 @@ export async function previewInvite(code: string): Promise<BackendResult<InviteP
   const client = await getClient();
   if (!client) return fail('Modo local');
 
-  const { data, error } = await client.rpc('nx_invite_preview', { p_code: code.trim().toUpperCase() });
+  const { data, error } = await client.rpc('nx_invite_preview', {
+    p_code: code.trim().toUpperCase(),
+  });
   if (error) return fail(messageOf(error));
 
   const row = (Array.isArray(data) ? data[0] : data) as {
@@ -582,14 +600,53 @@ export async function redeemInvite(code: string): Promise<BackendResult<string>>
   const client = await getClient();
   if (!client) return fail('Modo local');
 
-  const { data, error } = await client.rpc('nx_redeem_invite', { p_code: code.trim().toUpperCase() });
+  const { data, error } = await client.rpc('nx_redeem_invite', {
+    p_code: code.trim().toUpperCase(),
+  });
   if (error) return fail(messageOf(error));
 
-  const row = (Array.isArray(data) ? data[0] : data) as { space_id: string | null; error: string | null } | null;
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    space_id: string | null;
+    error: string | null;
+  } | null;
   if (!row) return fail('La invitación no devolvió nada');
   if (row.error) return fail(row.error);
   if (!row.space_id) return fail('La invitación no es válida');
   return ok(row.space_id);
+}
+
+/**
+ * Salir de un espacio.
+ *
+ * Solo se borra la fila de `nx_members` de uno mismo, y la política
+ * `nx_members_self_delete` no deja hacerlo si eres el dueño (`role <> 'owner'`):
+ * un espacio no puede quedarse sin nadie que lo administre. Devuelve el error
+ * tal cual para poder explicar ese caso en vez de un «no se pudo».
+ */
+export async function leaveSpace(spaceId: string): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const session = await currentSession();
+  if (!session) return fail('Sin sesión');
+
+  const { error } = await client
+    .from('nx_members')
+    .delete()
+    .eq('space_id', spaceId)
+    .eq('user_id', session.id);
+  if (error) return fail(messageOf(error));
+
+  // Se comprueba que de verdad quedó fuera: un DELETE que la política filtra
+  // devuelve éxito sin borrar nada, y eso dejaría la app diciendo «ya saliste»
+  // con el espacio todavía en la lista.
+  const { data } = await client
+    .from('nx_members')
+    .select('space_id')
+    .eq('space_id', spaceId)
+    .eq('user_id', session.id)
+    .maybeSingle();
+  if (data) return fail('No puedes salir de tu propio espacio. Bórralo o entrega el puesto.');
+  return ok(undefined);
 }
 
 /** Invitaciones de un espacio, para poder revocarlas. */
@@ -619,6 +676,32 @@ export async function revokeInvite(code: string): Promise<BackendResult<void>> {
   if (!client) return fail('Modo local');
   const { error } = await client.from('nx_invites').delete().eq('code', code);
   return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/**
+ * Deja al creador como **dueño** dentro de `nx_members`.
+ *
+ * Sin esta fila el espacio existía pero su dueño no figuraba como miembro: los
+ * compañeros aparecían como «Desconocido», `fetchSpaces` tenía que rescatar el
+ * espacio por `owner_id` y cualquier consulta de miembros devolvía vacío.
+ *
+ * Se ignora el error a propósito: el espacio ya está creado y `owner_id` basta
+ * para que `nx_spaces_read` lo devuelva. Tumbar la creación entera por no poder
+ * escribir la fila de miembro dejaría a la persona sin espacio y sin salida.
+ */
+async function joinAsOwner(
+  client: Awaited<ReturnType<typeof getClient>>,
+  spaceId: string,
+  userId: string,
+): Promise<void> {
+  if (!client) return;
+  const { error } = await client
+    .from('nx_members')
+    .upsert(
+      { space_id: spaceId, user_id: userId, role: 'owner' },
+      { onConflict: 'space_id,user_id' },
+    );
+  if (error) console.warn('No se pudo registrar como dueño del espacio:', error.message);
 }
 
 /**
@@ -663,6 +746,7 @@ export async function createSpaceWithChannels(input: {
     .single();
 
   if (spaceError) return fail(messageOf(spaceError));
+  await joinAsOwner(client, (space as { id: string }).id, session.id);
   const spaceRow = space as {
     id: string;
     name: string;
@@ -698,17 +782,25 @@ export async function createSpaceWithChannels(input: {
       isPublic: spaceRow.is_public,
       ownerId: spaceRow.owner_id,
     },
-    channels: (channels as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null; category: string | null }[]).map(
-      (row) => ({
-        id: row.id,
-        spaceId: row.space_id,
-        name: row.name,
-        kind: row.kind,
-        position: row.position,
-        topic: row.topic,
-        category: row.category,
-      }),
-    ),
+    channels: (
+      channels as {
+        id: string;
+        space_id: string;
+        name: string;
+        kind: 'text' | 'voice';
+        position: number | null;
+        topic: string | null;
+        category: string | null;
+      }[]
+    ).map((row) => ({
+      id: row.id,
+      spaceId: row.space_id,
+      name: row.name,
+      kind: row.kind,
+      position: row.position,
+      topic: row.topic,
+      category: row.category,
+    })),
   });
 }
 
@@ -753,6 +845,7 @@ export async function createSpace(input: {
     .single();
 
   if (error) return fail(messageOf(error));
+  await joinAsOwner(client, (data as { id: string }).id, session.id);
   const row = data as {
     id: string;
     name: string;
@@ -872,17 +965,25 @@ export async function fetchChannels(spaceId: string): Promise<BackendResult<Remo
 
   if (error) return fail(messageOf(error));
   return ok(
-    (data as { id: string; space_id: string; name: string; kind: 'text' | 'voice'; position: number | null; topic: string | null; category: string | null }[]).map(
-      (row) => ({
-        id: row.id,
-        spaceId: row.space_id,
-        name: row.name,
-        kind: row.kind,
-        position: row.position,
-        topic: row.topic,
-        category: row.category,
-      }),
-    ),
+    (
+      data as {
+        id: string;
+        space_id: string;
+        name: string;
+        kind: 'text' | 'voice';
+        position: number | null;
+        topic: string | null;
+        category: string | null;
+      }[]
+    ).map((row) => ({
+      id: row.id,
+      spaceId: row.space_id,
+      name: row.name,
+      kind: row.kind,
+      position: row.position,
+      topic: row.topic,
+      category: row.category,
+    })),
   );
 }
 

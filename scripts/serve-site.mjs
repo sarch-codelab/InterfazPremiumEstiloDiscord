@@ -45,6 +45,37 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
     let pathname = decodeURIComponent(url.pathname);
 
+    /*
+     * `/api/imagen` es una función de Vercel, no un archivo de `dist/`. En
+     * producción la ejecuta la plataforma; aquí se engancha a mano para poder
+     * probar el banner por enlace con este servidor, que es el que se parece a
+     * producción.
+     */
+    if (pathname === '/api/imagen') {
+      const mod = await import('../api/imagen.js');
+      const query = Object.fromEntries(url.searchParams.entries());
+      const shim = {
+        statusCode: 200,
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        setHeader(key, value) {
+          res.setHeader(key, value);
+        },
+        json(body) {
+          res.writeHead(this.statusCode, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(body));
+        },
+        send(body) {
+          res.writeHead(this.statusCode);
+          res.end(body);
+        },
+      };
+      await mod.default({ query }, shim);
+      return;
+    }
+
     // Evita salir de dist/
     const safe = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
     let filePath = join(root, safe);

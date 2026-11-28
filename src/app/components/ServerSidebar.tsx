@@ -1,9 +1,21 @@
 import { useState } from 'react';
-import { Activity, Gamepad2, Home, Plus, Shield, Swords, Trophy } from 'lucide-react';
+import {
+  Activity,
+  Copy,
+  Gamepad2,
+  Home,
+  LogOut,
+  Plus,
+  Settings,
+  Shield,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import type { Server } from '../types';
 import { Modal } from './ui/Modal';
 import { actions, hasBackendSession } from '../store/store';
 import { LogoMark } from './brand/Logo';
+import { openAppMenu, copyItem } from './ui/AppMenu';
 
 export type RailSection = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
 
@@ -68,7 +80,13 @@ export function ServerSidebar({
   const [newServerName, setNewServerName] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const sections: { id: RailSection; label: string; icon: typeof Swords; color: string; badge?: number }[] = [
+  const sections: {
+    id: RailSection;
+    label: string;
+    icon: typeof Swords;
+    color: string;
+    badge?: number;
+  }[] = [
     { id: 'lfg', label: 'Buscar grupo', icon: Swords, color: '#7C3AED', badge: lfgCount },
     { id: 'tournaments', label: 'Torneos', icon: Trophy, color: '#F5B324' },
     { id: 'profile', label: 'Perfil de jugador', icon: Gamepad2, color: '#FF4655' },
@@ -143,7 +161,10 @@ export function ServerSidebar({
               }`}
               style={
                 active
-                  ? { backgroundColor: section.color, boxShadow: `0 8px 20px -8px ${section.color}` }
+                  ? {
+                      backgroundColor: section.color,
+                      boxShadow: `0 8px 20px -8px ${section.color}`,
+                    }
                   : undefined
               }
             >
@@ -174,6 +195,78 @@ export function ServerSidebar({
             <button
               type="button"
               onClick={() => onServerClick(server.id)}
+              /*
+                Clic derecho propio: antes aquí salía el menú del navegador
+                («Inspeccionar», «Ver código fuente»). El de la app ofrece las
+                acciones reales del servidor, incluida la invitación, que era
+                justo lo que no se encontraba en ningún sitio.
+              */
+              onContextMenu={(e) =>
+                openAppMenu(e, {
+                  label: `Acciones de ${server.name}`,
+                  header: (
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-bold text-white"
+                        style={{ background: server.accent }}
+                        aria-hidden
+                      >
+                        {server.icon}
+                      </span>
+                      <p className="text-sm font-semibold text-(--app-text) truncate">
+                        {server.name}
+                      </p>
+                    </div>
+                  ),
+                  items: [
+                    {
+                      id: 'open',
+                      label: 'Abrir servidor',
+                      icon: Home,
+                      onClick: () => onServerClick(server.id),
+                    },
+                    {
+                      id: 'invite',
+                      label: 'Crear invitación',
+                      icon: Copy,
+                      onClick: () =>
+                        window.dispatchEvent(
+                          new CustomEvent('ryvak:invite-server', { detail: server.id }),
+                        ),
+                    },
+                    {
+                      id: 'settings',
+                      label: 'Ajustes del servidor',
+                      icon: Settings,
+                      onClick: () =>
+                        window.dispatchEvent(
+                          new CustomEvent('ryvak:server-settings', { detail: server.id }),
+                        ),
+                    },
+                    { id: 'sep', label: '', separator: true },
+                    copyItem('copy-name', 'Copiar nombre', server.name),
+                    {
+                      id: 'copy-id',
+                      label: 'Copiar ID del servidor',
+                      icon: Copy,
+                      onClick: () => {
+                        void navigator.clipboard?.writeText(server.id).catch(() => undefined);
+                      },
+                    },
+                    { id: 'sep2', label: '', separator: true },
+                    {
+                      id: 'leave',
+                      label: 'Salir del servidor',
+                      icon: LogOut,
+                      danger: true,
+                      onClick: () =>
+                        window.dispatchEvent(
+                          new CustomEvent('ryvak:leave-server', { detail: server.id }),
+                        ),
+                    },
+                  ],
+                })
+              }
               onMouseEnter={() => setRailTooltip(server.id)}
               onMouseLeave={() => setRailTooltip(null)}
               onFocus={() => setRailTooltip(server.id)}
@@ -204,7 +297,10 @@ export function ServerSidebar({
           aria-label="Añadir servidor"
           className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-(--app-bg-2) border-2 border-[#A3F51E]/40 flex items-center justify-center hover:bg-[#A3F51E] hover:border-[#A3F51E] hover:rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <Plus className="w-6 h-6 text-[#A3F51E] group-hover:text-white transition-colors" aria-hidden />
+          <Plus
+            className="w-6 h-6 text-[#A3F51E] group-hover:text-white transition-colors"
+            aria-hidden
+          />
         </button>
         <Tooltip text="Añadir servidor" />
       </div>
@@ -286,7 +382,8 @@ export function ServerSidebar({
             descripción, quien recibe el enlace solo ve un nombre y un número. */}
         <label className="block mt-4">
           <span className="block text-xs font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5">
-            Descripción <span className="normal-case font-normal text-(--app-text)/35">— opcional</span>
+            Descripción{' '}
+            <span className="normal-case font-normal text-(--app-text)/35">— opcional</span>
           </span>
           <textarea
             value={newServerDescription}
@@ -301,7 +398,10 @@ export function ServerSidebar({
           Se crea en tu cuenta con un canal <strong>#general</strong> listo para escribir.
         </p>
         {createError && (
-          <p role="alert" className="mt-3 text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-md px-2.5 py-2">
+          <p
+            role="alert"
+            className="mt-3 text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-md px-2.5 py-2"
+          >
             {createError}
           </p>
         )}

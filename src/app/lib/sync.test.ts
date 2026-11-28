@@ -14,13 +14,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const pushMessage = vi.fn();
 const currentSession = vi.fn();
 
+const fetchSpaces = vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true, data: [] }));
+const createSpaceWithChannels = vi.fn(
+  async (): Promise<Record<string, unknown>> => ({
+    ok: false,
+    error: 'no',
+  }),
+);
+const fetchChannels = vi.fn(async () => ({ ok: true, data: [] }));
+
 vi.mock('./backend', () => ({
   currentSession: () => currentSession(),
   sendRemoteMessage: (...args: unknown[]) => pushMessage(...args),
-  fetchSpaces: vi.fn(async () => ({ ok: true, data: [] })),
-  fetchChannels: vi.fn(async () => ({ ok: true, data: [] })),
+  fetchSpaces: () => fetchSpaces(),
+  fetchChannels: () => fetchChannels(),
   fetchMessages: vi.fn(async () => ({ ok: true, data: [] })),
-  createSpaceWithChannels: vi.fn(async () => ({ ok: false, error: 'no' })),
+  createSpaceWithChannels: () => createSpaceWithChannels(),
 }));
 
 vi.mock('./supabaseClient', () => ({
@@ -31,6 +40,7 @@ vi.mock('./supabaseClient', () => ({
 const remoteProfile = vi.fn<(userId: string) => Promise<unknown>>();
 vi.mock('./profile', () => ({
   fetchProfile: (userId: string) => remoteProfile(userId),
+  fetchPeers: async () => ({ ok: true, data: {} }),
   resolveImageUrl: async (stored: string | null | undefined) =>
     stored ? `signed:${stored}` : null,
 }));
@@ -162,5 +172,129 @@ describe('perfil al arrancar con sesión', () => {
     await pullAll();
 
     expect(getState().profile.avatar).toBe('https://google.example/otra.png');
+  });
+});
+
+describe('espacios que no son tuyos', () => {
+  /**
+   * El caso de la captura: una cuenta de Discord entraba y veía «Mi espacio»,
+   * con sus canales y su chat, sin ser miembro de nada. El espacio era el que
+   * había quedado guardado en el navegador de otra sesión, y `pullAll` no lo
+   * limpiaba porque el `servers: []` se ignoraba en `mergeRemote`.
+   *
+   * Con la base respondiendo «no tienes espacios» y sin poder crear el tuyo,
+   * la interfaz tiene que quedarse sin espacios, no enseñar el de otra persona.
+   */
+  it('si la base no te da espacios y no se puede crear, no se queda el del navegador', async () => {
+    const store = await import('../store/store');
+    const { pullAll } = await import('./sync');
+
+    store.setBackendSession(true);
+    // Estado de arranque con un espacio guardado (como tras otra sesión).
+    store.actions.resetAll({ demo: true });
+    expect(store.getState().servers.length).toBeGreaterThan(0);
+
+    currentSession.mockResolvedValue({
+      id: 'ad86834e',
+      displayName: 'elsanchezok',
+      handle: 'elsanchezok',
+      avatarUrl: null,
+    });
+    remoteProfile.mockResolvedValue({ ok: false, error: 'Sin perfil' });
+    fetchSpaces.mockResolvedValue({ ok: true, data: [] });
+    // Sin permiso de INSERT en nx_spaces: exactamente el fallo de producción.
+    createSpaceWithChannels.mockResolvedValue({
+      ok: false,
+      error: 'new row violates row-level security policy',
+    });
+
+    await pullAll();
+
+    // Se muestra el motivo si falla: un `[]` frente a 4 espacios del navegador
+    // no dice nada por sí solo.
+    expect(store.getState().servers).toHaveLength(0);
+    // Y no se finge que todo fue bien: la interfaz puede avisar de que no hay
+    // espacio y de por qué.
+    expect(store.getState().servers).toEqual([]);
+  });
+
+  it('si la consulta falla, no queda el espacio viejo en pantalla', async () => {
+    const store = await import('../store/store');
+    const { pullAll } = await import('./sync');
+
+    store.setBackendSession(true);
+    store.actions.resetAll({ demo: false });
+    // Un espacio de un ensayo anterior, guardado en el navegador.
+    store.mergeRemote({
+      servers: [
+        {
+          id: 'viejo',
+          name: 'Espacio viejo',
+          slug: 'viejo',
+          icon: 'E',
+          accent: '#7C3AED',
+          isPublic: false,
+          ownerId: 'otro',
+          description: null,
+        } as never,
+      ],
+      ownerId: 'otro',
+    });
+    expect(store.getState().servers).toHaveLength(1);
+
+    currentSession.mockResolvedValue({
+      id: 'ad86834e',
+      displayName: 'elsanchezok',
+      handle: 'elsanchezok',
+      avatarUrl: null,
+    });
+    remoteProfile.mockResolvedValue({ ok: false, error: 'Sin perfil' });
+    fetchSpaces.mockResolvedValue({ ok: false, error: 'network' });
+
+    await pullAll();
+
+    // Ni el viejo ni uno inventado: la lista queda vacía y hay un motivo que
+    // la interfaz puede explicar. Antes se quedaba el viejo y parecía que
+    // seguías dentro de un espacio ajeno.
+    expect(store.getState().servers).toEqual([]);
+    const sync = await import('./sync');
+    expect(sync.getSyncState().state).toBe('error');
+    expect(sync.getSyncState().detail).toBeTruthy();
+  });
+
+  it('si se puede crear, se crea y se entra con su espacio', async () => {
+    const store = await import('../store/store');
+    const { pullAll } = await import('./sync');
+
+    store.setBackendSession(true);
+    store.actions.resetAll({ demo: false });
+    currentSession.mockResolvedValue({
+      id: 'ad86834e',
+      displayName: 'elsanchezok',
+      handle: 'elsanchezok',
+      avatarUrl: null,
+    });
+    remoteProfile.mockResolvedValue({ ok: false, error: 'Sin perfil' });
+    fetchSpaces.mockResolvedValue({ ok: true, data: [] });
+    createSpaceWithChannels.mockResolvedValue({
+      ok: true,
+      data: {
+        space: {
+          id: 'space-propio',
+          name: 'Mi espacio',
+          slug: 'mi-espacio',
+          icon: 'M',
+          accent: '#7C3AED',
+          isPublic: true,
+          ownerId: 'ad86834e',
+        },
+        channels: [],
+      },
+    });
+    fetchChannels.mockResolvedValue({ ok: true, data: [] });
+
+    await pullAll();
+
+    expect(store.getState().servers.map((s) => s.id)).toEqual(['space-propio']);
   });
 });
