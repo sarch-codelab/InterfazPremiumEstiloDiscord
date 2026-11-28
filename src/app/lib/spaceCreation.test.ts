@@ -49,14 +49,26 @@ describe('crear espacio', () => {
 });
 
 describe('unirse a un espacio', () => {
-  it('el alta propia exige invitación usada o ser el dueño', () => {
+  it('solo el dueño se inserta a mano; los demás entran por el canje', () => {
     const block = policy('nx_members_self_insert');
     expect(block).toMatch(/user_id = auth\.uid\(\)/i);
     // El dueño puede entrar a su propio espacio sin invitación.
     expect(block).toMatch(/nx_is_space_owner\(space_id, auth\.uid\(\)\)/i);
-    // Y nadie más sin una invitación que ya se haya usado.
-    expect(block).toMatch(/from public\.nx_invites i/i);
-    expect(block).toMatch(/i\.uses > 0/i);
+    /*
+     * Nadie más. La versión anterior aceptaba «tener una invitación con usos»
+     * y eso se podía saltar el descuento: se insertaba uno mismo llamando a la
+     * API y una invitación de un uso servía para siempre. Ahora el único
+     * camino es `nx_redeem_invite`, que valida y descuenta en una transacción.
+     */
+    expect(block).not.toMatch(/nx_invites/i);
+    expect(schema).toMatch(/function public\.nx_redeem_invite/i);
+  });
+
+  it('no cualquiera puede fabricar invitaciones', () => {
+    const block = policy('nx_invites_insert');
+    expect(block).toMatch(/created_by = auth\.uid\(\)/i);
+    // Antes exigía solo ser miembro, y hubo una versión sin ninguna comprobación.
+    expect(block).toMatch(/nx_can_manage\(space_id, auth\.uid\(\)\)/i);
   });
 
   it('el dueño no puede salir de su propio espacio', () => {
