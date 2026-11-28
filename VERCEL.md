@@ -58,20 +58,26 @@ redespliega solo.
 
 ## Pendiente: variables de entorno
 
-Ahora mismo la app corre en **modo local**: mensajes, LFG, torneos, ajustes y
-voz con micrófono funcionan; el login con Discord está apagado porque no hay
-proyecto de Supabase de RYVAK.
-
-Cuando ese proyecto exista, hay que añadir en Vercel
-(**Settings → Environment Variables**, entorno Production):
+El proyecto de Supabase de RYVAK ya existe (`vvqxzpjfrsanlhtoemya`) y el
+esquema está aplicado. Las dos variables están configuradas en Vercel para
+production, preview y development:
 
 | Variable | Valor |
 | --- | --- |
-| `VITE_SUPABASE_URL` | `https://xxxx.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | la llave `publishable` / `anon` |
+| `VITE_SUPABASE_URL` | `https://vvqxzpjfrsanlhtoemya.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | la llave `publishable` del proyecto |
 
-Después: **Redeploy** (las `VITE_` se hornean en el build; sin redesplegar no
-cambian nada).
+Las `VITE_` se hornean en el build, así que **cambiar una exige redesplegar**.
+Recuerda que la llave `publishable` es pública por diseño (viaja en el bundle):
+la seguridad real son las políticas RLS, no el secreto de esa clave. La
+`service_role` **nunca** va en el frontend ni en el repo.
+
+### Falta el proveedor de Discord
+
+La app ya intenta el login, pero Supabase todavía tiene el proveedor apagado y
+sin credenciales. Hasta que se configure, el botón devuelve
+`provider is not enabled`. Los pasos exactos, con la URL de callback, están en
+[`AUTH-GUIA.md`](./AUTH-GUIA.md).
 
 `VITE_SFU_URL` **no** se pone con `/sfu` en Vercel: ese valor solo existe en el
 proxy de desarrollo. Si algún día hay SFU desplegado, va la `wss://` absoluta.
@@ -101,4 +107,7 @@ Si algo falla, dime el síntoma exacto y lo corrijo.
 | `/app/` en blanco | Falta un asset; el build habría fallado, mira el log |
 | 404 al recargar `/app/...` | `vercel.json` fuera de la raíz del repo |
 | La landing sale sin estilos | Se abrió `/landing.html` en vez de `/` |
-| El login no aparece | Normal sin `VITE_SUPABASE_*` |
+| El login no aparece | Faltan `VITE_SUPABASE_*` en Vercel o no se redesplegó |
+| `provider is not enabled` | Discord sin configurar en Supabase → Providers |
+| `Invalid OAuth2 redirect_uri` | La URL de callback en Discord no coincide con `https://vvqxzpjfrsanlhtoemya.supabase.co/auth/v1/callback` |
+| Login funciona y vuelve sin sesión | Falta el dominio en Supabase → URL Configuration → Redirect URLs |
