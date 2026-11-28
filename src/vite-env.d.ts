@@ -9,6 +9,11 @@ interface ImportMetaEnv {
   readonly VITE_TURN_URL?: string;
   readonly VITE_TURN_USERNAME?: string;
   readonly VITE_TURN_CREDENTIAL?: string;
+  /**
+   * Endpoint que devuelve un array de `iceServers` (Open Relay y similares).
+   * Es la vía sin IP ni certificado: el proveedor pone el TURN y el TLS.
+   */
+  readonly VITE_TURN_API_URL?: string;
 }
 
 interface ImportMeta {

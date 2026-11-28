@@ -29,7 +29,44 @@ banda a cambio de conectividad.
 
 ---
 
-## 2. Levantarlo (coturn)
+## 2. La vía sin IP ni certificado (empieza aquí)
+
+No hace falta servidor propio. **Open Relay** (de Metered) da TURN gratis con
+**20 GB al mes**, TLS incluido, y escucha en **80 y 443**, que son los únicos
+puertos que pasan muchos cortafuegos corporativos.
+
+1. Cuenta gratis en <https://dashboard.metered.ca/signup?tool=turnserver>.
+2. Copia tu `API_KEY` y monta la URL:
+
+   ```
+   https://TUAPP.metered.live/api/v1/turn/credentials?apiKey=TU_API_KEY
+   ```
+
+3. Ponla en Vercel como `VITE_TURN_API_URL`. **Nada más.**
+
+La app pide esa URL al entrar a una sala y usa los `iceServers` que devuelve.
+Si el endpoint no responde, sigue con STUN: se pierde alcance, no la llamada.
+
+```ts
+// lo que hace la app, en voice.ts → loadTurnFromApi()
+const iceServers = await fetch(VITE_TURN_API_URL).then((r) => r.json());
+new RTCPeerConnection({ iceServers });
+```
+
+| | Open Relay | coturn propio |
+| --- | --- | --- |
+| IP pública | no | sí |
+| Certificado TLS | incluido | hay que emitirlo |
+| Puertos 80/443 | sí | hay que abrirlos |
+| Coste | gratis 20 GB/mes | VPS + ancho de banda |
+| Control | ninguno | total |
+
+Para empezar, Open Relay. Cuando el tráfico pase de 20 GB al mes (mucho: son
+decenas de llamadas simultáneas durante horas) se justifica coturn.
+
+---
+
+## 3. Levantarlo tú (coturn)
 
 Un servidor con IP pública, `coturn` instalado y estos tres puntos:
 
@@ -69,7 +106,7 @@ systemctl enable --now coturn
 
 ---
 
-## 3. Conectarlo a la app
+## 4. Conectarlo a la app (TURN propio)
 
 ```
 VITE_TURN_URL=turns:turn.ryvak.gg:5349
@@ -94,7 +131,7 @@ tráfico corre por tu cuenta.
 
 ---
 
-## 4. Comprobar que funciona
+## 5. Comprobar que funciona
 
 ```bash
 # El servicio responde
@@ -119,7 +156,7 @@ Si el candidato elegido es `relay`, **está usando el TURN**. Si es `host` o
 
 ---
 
-## 5. Coste
+## 6. Coste
 
 Solo se paga cuando alguien lo necesita: entre dos redes domésticas, los
 paquetes van directos y el TURN no se toca.
@@ -130,7 +167,7 @@ llamadas; lo que se agota antes es el ancho de banda, no la CPU.
 
 ---
 
-## 6. Lo que el TURN **no** resuelve
+## 7. Lo que el TURN **no** resuelve
 
 - **Salas grandes.** Con 6 personas en malla, cada uno sube su audio 5 veces.
   El TURN no cambia eso. Para eso hace falta un SFU de verdad (ver más abajo).
@@ -141,7 +178,7 @@ llamadas; lo que se agota antes es el ancho de banda, no la CPU.
 
 ---
 
-## 7. El SFU del repo no transporta audio
+## 8. El SFU del repo no transporta audio
 
 `server/sfu.mjs` reenvía SDP y candidatos ICE entre navegadores, pero **no toca
 media**: no abre ningún `MediaStream`, no habla RTP ni DTLS-SRTP. Es un relé de
