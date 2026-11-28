@@ -55,16 +55,19 @@ export function ServerSidebar({
   return (
     <nav
       aria-label="Navegación principal"
-      className="w-[72px] bg-(--app-bg-1) flex flex-col items-center py-3 gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16"
+      // 56px en móvil, 72 en escritorio: en un teléfono de 360 la barra se
+      // comía el 20% del ancho útil y dejaba el contenido en una columna de
+      // 230px. Todo lo de dentro encoge con `sm:`/`md:` donde toca.
+      className="w-14 sm:w-16 md:w-[72px] bg-(--app-bg-1) flex flex-col items-center py-2 sm:py-3 gap-1.5 sm:gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16"
     >
       {/* Marca: símbolo reconocible sin el nombre */}
       <button
         type="button"
         onClick={onHomeClick}
         aria-label="RYVAK — Inicio"
-        className="relative w-12 h-12 rounded-2xl flex items-center justify-center mb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3F51E]"
+        className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center mb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3F51E]"
       >
-        <LogoMark size={34} alt="" />
+        <LogoMark size={30} alt="" />
         <span className="sr-only">RYVAK</span>
       </button>
 
@@ -77,7 +80,7 @@ export function ServerSidebar({
           onClick={onHomeClick}
           aria-label="Inicio — Mensajes Directos"
           aria-current={activeView === 'home' && !activeSection ? 'page' : undefined}
-          className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+          className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
             activeView === 'home' && !activeSection
               ? 'bg-[#7C3AED] rounded-2xl shadow-[#7C3AED]/50'
               : 'bg-(--app-bg-3) hover:bg-[#7C3AED] hover:rounded-2xl'
@@ -116,7 +119,7 @@ export function ServerSidebar({
               onBlur={() => setRailTooltip(null)}
               aria-label={section.label}
               aria-current={active ? 'page' : undefined}
-              className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                 active ? 'rounded-2xl' : 'bg-(--app-bg-3) hover:rounded-2xl'
               }`}
               style={
@@ -163,7 +166,7 @@ export function ServerSidebar({
               onBlur={() => setRailTooltip(null)}
               aria-label={`Servidor ${server.name}`}
               aria-current={active ? 'page' : undefined}
-              className={`w-12 h-12 rounded-full flex items-center justify-center font-semibold text-sm transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center font-semibold text-sm transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                 active
                   ? 'bg-[#7C3AED] text-white rounded-2xl shadow-lg shadow-[#7C3AED]/30'
                   : 'bg-(--app-bg-3) text-white/80 hover:bg-[#7C3AED] hover:rounded-2xl'
@@ -189,7 +192,7 @@ export function ServerSidebar({
           type="button"
           onClick={() => setDialogOpen(true)}
           aria-label="Añadir servidor"
-          className="w-12 h-12 rounded-full bg-(--app-bg-2) border-2 border-[#A3F51E]/40 flex items-center justify-center hover:bg-[#A3F51E] hover:border-[#A3F51E] hover:rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-(--app-bg-2) border-2 border-[#A3F51E]/40 flex items-center justify-center hover:bg-[#A3F51E] hover:border-[#A3F51E] hover:rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <Plus className="w-6 h-6 text-[#A3F51E] group-hover:text-white transition-colors" aria-hidden />
         </button>

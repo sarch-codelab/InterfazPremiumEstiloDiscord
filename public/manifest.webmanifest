@@ -2,7 +2,7 @@
   "name": "RYVAK — Built for players.",
   "short_name": "RYVAK",
   "description": "Comunidad, squad y torneos para gamers. Sin que te baje los FPS.",
-  "start_url": "/",
+  "start_url": "/app/#/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
@@ -17,8 +17,8 @@
     { "src": "/brand/mark-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Buscar grupo", "url": "/#/lfg", "description": "Encuentra squad ahora" },
-    { "name": "Torneos", "url": "/#/torneos", "description": "Brackets y resultados" },
-    { "name": "Rendimiento", "url": "/#/rendimiento", "description": "Mide FPS y memoria" }
+    { "name": "Buscar grupo", "url": "/app/#/lfg", "description": "Encuentra squad ahora" },
+    { "name": "Torneos", "url": "/app/#/torneos", "description": "Brackets y resultados" },
+    { "name": "Rendimiento", "url": "/app/#/rendimiento", "description": "Mide FPS y memoria" }
   ]
 }

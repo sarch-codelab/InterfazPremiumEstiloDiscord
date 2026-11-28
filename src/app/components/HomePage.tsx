@@ -92,31 +92,35 @@ export function HomePage({
       </header>
 
       <div className="flex-1 overflow-y-auto scrollbar-thin">
-        <div className="max-w-5xl mx-auto px-4 md:px-8 py-8">
+        <div className="max-w-5xl mx-auto px-3 sm:px-4 md:px-8 py-5 sm:py-8">
           {/* Hero */}
-          <section className="relative overflow-hidden rounded-2xl bg-(--app-bg-2) border border-white/10 p-6 md:p-8 mb-6">
+          <section className="relative overflow-hidden rounded-2xl bg-(--app-bg-2) border border-white/10 p-4 sm:p-6 md:p-8 mb-4 sm:mb-6">
             <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#7C3AED]/20 blur-3xl perf-blur" aria-hidden />
             <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#A3F51E]/10 blur-3xl perf-blur" aria-hidden />
-            <div className="relative flex flex-col md:flex-row md:items-center gap-6">
-              <Avatar initials={profileName.slice(0, 2).toUpperCase()} name={profileName} size={64} />
+            <div className="relative flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+              {/* `self-start`: en columna un hijo flex se estira a lo ancho y el
+                  avatar salía gigante en móvil. */}
+              <div className="self-start flex-shrink-0">
+                <Avatar initials={profileName.slice(0, 2).toUpperCase()} name={profileName} size={56} />
+              </div>
               <div className="flex-1">
                 <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#A3F51E] mb-1.5">
                   Built for players.
                 </p>
-                <h2 className="font-display font-bold text-2xl md:text-3xl text-(--app-text) mb-2 tracking-tight">
+                <h2 className="font-display font-bold text-xl sm:text-2xl md:text-3xl text-(--app-text) mb-1.5 tracking-tight text-balance">
                   Bienvenido de nuevo, {profileName}
                 </h2>
-                <p className="text-sm md:text-base text-(--app-text)/75 max-w-md mb-4">
+                <p className="text-xs sm:text-sm md:text-base text-(--app-text)/75 max-w-md mb-4">
                   Tus amigos y conversaciones te esperan. Retoma donde quedaste o entra a un canal.
                 </p>
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       const first = channels[0];
                       if (first) onOpenChannel(first.server.id, first.channelId);
                     }}
-                    className="px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6B2ED6] text-white font-semibold text-sm rounded-lg transition-colors flex items-center gap-2"
+                    className="px-4 sm:px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6B2ED6] text-white font-semibold text-sm rounded-lg transition-colors flex items-center justify-center sm:justify-start gap-2"
                   >
                     Ir al primer canal
                     <ArrowRight className="w-4 h-4" aria-hidden />
@@ -127,7 +131,7 @@ export function HomePage({
                       const firstDm = recent[0]?.dm;
                       if (firstDm) onOpenDm(firstDm.id);
                     }}
-                    className="px-5 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) font-semibold text-sm rounded-lg transition-colors"
+                    className="px-4 sm:px-5 py-2.5 bg-(--app-bg-3) hover:bg-(--app-bg-4) text-(--app-text) font-semibold text-sm rounded-lg transition-colors text-center"
                   >
                     Ver mis mensajes
                   </button>
@@ -139,10 +143,10 @@ export function HomePage({
           {/* Estadísticas */}
           <section aria-label="Estadísticas" className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
             {stats.map((s) => (
-              <div key={s.id} className="rounded-xl bg-(--app-bg-2) border border-white/10 p-4">
-                <s.icon className="w-5 h-5 mb-2" style={{ color: s.color }} aria-hidden />
-                <p className="text-2xl font-bold text-(--app-text) tabular-nums">{s.value}</p>
-                <p className="text-xs text-(--app-text)/70">{s.label}</p>
+              <div key={s.id} className="rounded-xl bg-(--app-bg-2) border border-white/10 p-3 sm:p-4">
+                <s.icon className="w-4 h-4 sm:w-5 sm:h-5 mb-1.5 sm:mb-2" style={{ color: s.color }} aria-hidden />
+                <p className="text-xl sm:text-2xl font-bold text-(--app-text) tabular-nums">{s.value}</p>
+                <p className="text-[11px] sm:text-xs text-(--app-text)/70 leading-tight">{s.label}</p>
               </div>
             ))}
           </section>
