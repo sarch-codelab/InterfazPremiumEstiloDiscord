@@ -19,6 +19,9 @@ import { OWN_USER_ID } from '../../store/seed';
 import { Avatar } from '../Avatar';
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { formatDayLabel, formatFullDate, formatTime, isSameDay, shouldGroup } from '../../lib/format';
+import { pageBudget } from '../../lib/perf';
+import { useSocialState } from '../../store/social';
+import { LinkWarning } from './LinkWarning';
 
 const PAGE_SIZE = 30;
 const QUICK_EMOJI = ['👍', '🔥', '😂', '🎉', '👀', '💡'];
@@ -62,8 +65,11 @@ export function MessageList({
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const menu = useContextMenu<Message>();
+  const social = useSocialState();
 
-  const visible = useMemo(() => messages.slice(-visibleCount), [messages, visibleCount]);
+  // Presupuesto de render: en modo liviano se pintan menos nodos.
+  const budget = useMemo(() => pageBudget(document.documentElement.getAttribute('data-perf') === 'max' ? 'max' : 'balanced', visibleCount), [visibleCount]);
+  const visible = useMemo(() => messages.slice(-budget), [messages, budget]);
   const hasMore = messages.length > visibleCount;
   const me = users[OWN_USER_ID];
 
@@ -168,7 +174,7 @@ export function MessageList({
       {/* Mensajes */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 scrollbar-thin"
+        className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 scrollbar-thin message-window"
         role="log"
         aria-live="polite"
         aria-relevant="additions"
@@ -310,9 +316,16 @@ export function MessageList({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-sm text-(--app-text) leading-relaxed whitespace-pre-wrap break-words">
-                      {msg.content}
-                    </p>
+                    <>
+                      <p className="text-sm text-(--app-text) leading-relaxed whitespace-pre-wrap break-words">
+                        {msg.content}
+                      </p>
+                      <LinkWarning
+                        content={msg.content}
+                        blockedDomains={social.blockedDomains}
+                        enabled={social.safety.warnLinks}
+                      />
+                    </>
                   )}
 
                   {msg.reactions.length > 0 && (

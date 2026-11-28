@@ -8,16 +8,32 @@ import { useEffect, useState } from 'react';
  *   #/dm/:conversationId      -> Conversación DM
  *   #/c/:serverId/:channelId  -> Canal de texto
  *   #/c/:serverId             -> Primer canal del servidor
+ *   #/lfg                     -> Buscar grupo
+ *   #/torneos                 -> Torneos
+ *   #/perfil                  -> Perfil de jugador
+ *   #/seguridad               -> Centro de seguridad
+ *   #/rendimiento             -> Panel de rendimiento
  *
  * Se usa hash y no History API porque así funciona también con
  * `file://` (el preview.html autónomo) sin necesidad de servidor.
  */
 
+export type SectionName = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
+
 export type Route =
   | { name: 'home' }
   | { name: 'dm'; conversationId: string }
   | { name: 'channel'; serverId: string; channelId?: string }
+  | { name: 'section'; section: SectionName }
   | { name: 'notFound'; path: string };
+
+const SECTION_HASHES: Record<SectionName, string> = {
+  lfg: '#/lfg',
+  tournaments: '#/torneos',
+  profile: '#/perfil',
+  safety: '#/seguridad',
+  perf: '#/rendimiento',
+};
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/';
@@ -37,6 +53,27 @@ export function parseHash(hash: string): Route {
     };
   }
 
+  const sectionEntry = (Object.entries(SECTION_HASHES) as [SectionName, string][]).find(
+    ([, value]) => value === `#/${parts[0]}`,
+  );
+  if (sectionEntry) return { name: 'section', section: sectionEntry[0] };
+
+  // Compatibilidad: acepta rutas en español sin acento y en inglés.
+  const aliases: Record<string, SectionName> = {
+    lfg: 'lfg',
+    buscar: 'lfg',
+    torneos: 'tournaments',
+    tournaments: 'tournaments',
+    perfil: 'profile',
+    profile: 'profile',
+    seguridad: 'safety',
+    safety: 'safety',
+    rendimiento: 'perf',
+    performance: 'perf',
+  };
+  const alias = aliases[parts[0]];
+  if (alias) return { name: 'section', section: alias };
+
   return { name: 'notFound', path };
 }
 
@@ -50,6 +87,8 @@ export function routeToHash(route: Route): string {
       return route.channelId
         ? `#/c/${encodeURIComponent(route.serverId)}/${encodeURIComponent(route.channelId)}`
         : `#/c/${encodeURIComponent(route.serverId)}`;
+    case 'section':
+      return SECTION_HASHES[route.section];
     default:
       return '#/';
   }
@@ -70,4 +109,9 @@ export function useRoute(): Route {
   }, []);
 
   return route;
+}
+
+/** Nombre de la sección para la barra lateral, o null. */
+export function routeSection(route: Route): SectionName | null {
+  return route.name === 'section' ? route.section : null;
 }

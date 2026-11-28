@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  Cloud,
   Keyboard,
   MessageSquare,
   Palette,
@@ -14,11 +15,16 @@ import {
 } from 'lucide-react';
 import type { ThemeId } from '../types';
 import { actions, useAppState } from '../store/store';
+import { isBackendConfigured } from '../lib/supabaseClient';
+import { signOut, type RemoteUser } from '../lib/backend';
 import { IconButton } from './ui/IconButton';
 
 interface SettingsOverlayProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Cuenta remota activa, si hay backend conectado. */
+  account?: RemoteUser | null;
+  onOpenAuth?: () => void;
 }
 
 const categories = [
@@ -28,6 +34,7 @@ const categories = [
   { icon: Shield, label: 'Privacidad' },
   { icon: Keyboard, label: 'Atajos' },
   { icon: MessageSquare, label: 'Texto y Chat' },
+  { icon: Cloud, label: 'Cuenta y Sync' },
 ] as const;
 
 const themeOptions: { id: ThemeId; name: string; description: string; swatches: string[] }[] = [
@@ -47,7 +54,7 @@ const shortcuts = [
   { keys: ['↑'], action: 'Editar el último mensaje propio' },
 ];
 
-export function SettingsOverlay({ isOpen, onClose }: SettingsOverlayProps) {
+export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }: SettingsOverlayProps) {
   const state = useAppState();
   const [category, setCategory] = useState(0);
   const [nameDraft, setNameDraft] = useState(state.profile.name);
@@ -408,11 +415,78 @@ export function SettingsOverlay({ isOpen, onClose }: SettingsOverlayProps) {
               </section>
             )}
 
-            {category === 5 && (
-              <Section
-                title="Texto y chat"
-                text="Los mensajes admiten formato en varias líneas, edición y borrado. En esta demo se guardan en tu navegador."
-              />
+            {category === 6 && (
+              <section className="max-w-2xl space-y-3">
+                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-1">Tu cuenta</h3>
+                  {account ? (
+                    <>
+                      <p className="text-sm text-(--app-text)/80 mb-1">
+                        Sesión iniciada como <strong className="text-(--app-text)">{account.displayName}</strong>
+                      </p>
+                      <p className="text-xs text-(--app-text)/55 mb-4">
+                        {account.email} · @{account.handle}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void signOut();
+                          onClose();
+                        }}
+                        className="px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-[#ED4245]/15 hover:text-[#ED4245] transition-colors"
+                      >
+                        Cerrar sesión
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-(--app-text)/75 leading-relaxed mb-4">
+                        {isBackendConfigured()
+                          ? 'Conecta tu cuenta para sincronizar mensajes entre dispositivos y aparecer con tu rango en la búsqueda de grupo.'
+                          : 'Ahora mismo todo vive en este navegador. Cuando conectes el backend podrás entrar con Google, Discord o correo y tus mensajes viajarán contigo.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth?.()}
+                        className="px-3 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0] transition-colors"
+                      >
+                        {isBackendConfigured() ? 'Iniciar sesión' : 'Ver opciones de cuenta'}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-2">Estado del backend</h3>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        isBackendConfigured() ? 'bg-[#3BA55D]' : 'bg-[#F0B232]'
+                      }`}
+                      aria-hidden
+                    />
+                    <span className="text-sm text-(--app-text)">
+                      {isBackendConfigured() ? 'Conectado a Supabase' : 'Modo local (sin servidor)'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-(--app-text)/60 leading-relaxed">
+                    {isBackendConfigured()
+                      ? 'Los mensajes nuevos se envían al servidor y llegan en tiempo real al resto de miembros.'
+                      : 'Todo funciona sin conexión: mensajes, LFG, torneos y ajustes se guardan en este dispositivo con localStorage.'}
+                  </p>
+                </div>
+
+                <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
+                  <h3 className="font-semibold text-(--app-text) mb-2">Cómo conectar tu Supabase</h3>
+                  <ol className="text-xs text-(--app-text)/70 space-y-1.5 list-decimal list-inside leading-relaxed">
+                    <li>Crea un proyecto en supabase.com (el plan gratuito sirve).</li>
+                    <li>Abre el SQL Editor y ejecuta el archivo <code className="px-1 rounded bg-(--app-bg-1)">supabase/schema.sql</code> del repositorio.</li>
+                    <li>En Authentication → Providers, activa Email y (opcional) Google y Discord.</li>
+                    <li>Copia <code className="px-1 rounded bg-(--app-bg-1)">Project URL</code> y la llave <code className="px-1 rounded bg-(--app-bg-1)">anon</code> en un archivo <code className="px-1 rounded bg-(--app-bg-1)">.env</code>.</li>
+                    <li>Reinicia el servidor. El estado de arriba cambiará a conectado.</li>
+                  </ol>
+                </div>
+              </section>
             )}
           </div>
         </div>

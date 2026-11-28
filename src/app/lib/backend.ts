@@ -1,0 +1,340 @@
+/**
+ * Servicio de backend: autenticación, mensajes en tiempo real y espacios.
+ *
+ * Es una capa fina y tipada sobre Supabase. Todo método de escritura es
+ * optimista: la UI ya aplicó el cambio local y aquí solo se confirma. Si el
+ * backend no está configurado, cada función devuelve `{ ok: false }` y la app
+ * conserva el comportamiento local-first.
+ */
+
+import { getClient, isBackendConfigured } from './supabaseClient';
+
+export interface RemoteUser {
+  id: string;
+  email: string | null;
+  displayName: string;
+  handle: string;
+  avatarUrl: string | null;
+}
+
+export interface RemoteMessage {
+  id: string;
+  conversationId: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: number;
+  editedAt: number | null;
+}
+
+export type BackendResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
+
+const ok = <T>(data: T): BackendResult<T> => ({ ok: true, data });
+const fail = (error: string): BackendResult<never> => ({ ok: false, error });
+
+function messageOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return 'Error de conexión con el servidor';
+}
+
+/** Deriva un handle estable y legible del correo o del nombre. */
+export function toHandle(input: string): string {
+  const base = input.includes('@') ? input.split('@')[0] : input;
+  return (
+    base
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9._-]/g, '')
+      .slice(0, 24) || 'jugador'
+  );
+}
+
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '??';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Autenticación                                                              */
+/* -------------------------------------------------------------------------- */
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<BackendResult<{ needsConfirmation: boolean }>> {
+  if (!isBackendConfigured()) return fail('Backend no configurado');
+  const client = await getClient();
+  if (!client) return fail('No se pudo cargar el cliente de backend');
+
+  const { data, error } = await client.auth.signUp({
+    email,
+    password,
+    options: { data: { display_name: displayName, handle: toHandle(displayName || email) } },
+  });
+  if (error) return fail(messageOf(error));
+  // Con confirmación de correo activada no hay sesión todavía.
+  return ok({ needsConfirmation: !data.session });
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string,
+): Promise<BackendResult<RemoteUser>> {
+  if (!isBackendConfigured()) return fail('Backend no configurado');
+  const client = await getClient();
+  if (!client) return fail('No se pudo cargar el cliente de backend');
+
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  if (error) return fail(messageOf(error));
+  if (!data.user) return fail('Credenciales inválidas');
+  return ok(mapUser(data.user));
+}
+
+export async function signInWithProvider(
+  provider: 'google' | 'discord' | 'github',
+): Promise<BackendResult<{ redirect: true }>> {
+  if (!isBackendConfigured()) return fail('Backend no configurado');
+  const client = await getClient();
+  if (!client) return fail('No se pudo cargar el cliente de backend');
+
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const { error } = await client.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, scopes: provider === 'discord' ? 'identify email' : undefined },
+  });
+  if (error) return fail(messageOf(error));
+  return ok({ redirect: true as const });
+}
+
+export async function signInWithMagicLink(email: string): Promise<BackendResult<void>> {
+  if (!isBackendConfigured()) return fail('Backend no configurado');
+  const client = await getClient();
+  if (!client) return fail('No se pudo cargar el cliente de backend');
+
+  const { error } = await client.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+  });
+  if (error) return fail(messageOf(error));
+  return ok(undefined);
+}
+
+export async function signOut(): Promise<void> {
+  const client = await getClient();
+  await client?.auth.signOut().catch(() => undefined);
+}
+
+/** Sesión activa, o `null` en modo local. */
+export async function currentSession(): Promise<RemoteUser | null> {
+  if (!isBackendConfigured()) return null;
+  const client = await getClient();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  return data.session?.user ? mapUser(data.session.user) : null;
+}
+
+/** Escucha cambios de sesión (login, logout, refresh). Devuelve el cleanup. */
+export async function onAuthChange(
+  callback: (user: RemoteUser | null) => void,
+): Promise<() => void> {
+  const client = await getClient();
+  if (!client) return () => undefined;
+  const { data } = client.auth.onAuthStateChange((_event, session) => {
+    callback(session?.user ? mapUser(session.user) : null);
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+interface SupabaseUserShape {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+}
+
+function mapUser(user: SupabaseUserShape): RemoteUser {
+  const meta = user.user_metadata ?? {};
+  const displayName = String(meta.display_name ?? meta.full_name ?? user.email ?? 'Jugador');
+  const handle = String(meta.handle ?? meta.user_name ?? toHandle(user.email ?? displayName));
+  const avatarUrl = (meta.avatar_url as string | undefined) ?? null;
+  return { id: user.id, email: user.email ?? null, displayName, handle, avatarUrl };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mensajes                                                                   */
+/* -------------------------------------------------------------------------- */
+
+interface MessageRow {
+  id: string;
+  conversation_id: string;
+  author_id: string;
+  content: string;
+  created_at: string;
+  edited_at: string | null;
+  author_name?: string | null;
+}
+
+function mapMessage(row: MessageRow): RemoteMessage {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    authorId: row.author_id,
+    authorName: row.author_name ?? 'Jugador',
+    content: row.content,
+    createdAt: new Date(row.created_at).getTime(),
+    editedAt: row.edited_at ? new Date(row.edited_at).getTime() : null,
+  };
+}
+
+/**
+ * Inserta un mensaje. Devuelve el id remoto para reconciliar el mensaje
+ * optimista que ya está en pantalla.
+ */
+export async function sendRemoteMessage(input: {
+  conversationId: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  clientId: string;
+}): Promise<BackendResult<RemoteMessage>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('messages')
+    .insert({
+      conversation_id: input.conversationId,
+      author_id: input.authorId,
+      author_name: input.authorName,
+      content: input.content,
+      client_id: input.clientId,
+    })
+    .select('id, conversation_id, author_id, author_name, content, created_at, edited_at')
+    .single();
+
+  if (error) return fail(messageOf(error));
+  return ok(mapMessage(data as MessageRow));
+}
+
+export async function editRemoteMessage(
+  messageId: string,
+  content: string,
+): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { error } = await client
+    .from('messages')
+    .update({ content, edited_at: new Date().toISOString() })
+    .eq('id', messageId);
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+export async function deleteRemoteMessage(messageId: string): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { error } = await client.from('messages').delete().eq('id', messageId);
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/** Historial paginado, del más nuevo al más viejo. */
+export async function fetchMessages(
+  conversationId: string,
+  limit = 50,
+  before?: number,
+): Promise<BackendResult<RemoteMessage[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  let query = client
+    .from('messages')
+    .select('id, conversation_id, author_id, author_name, content, created_at, edited_at')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (before) query = query.lt('created_at', new Date(before).toISOString());
+
+  const { data, error } = await query;
+  if (error) return fail(messageOf(error));
+  return ok((data as MessageRow[]).map(mapMessage).reverse());
+}
+
+/**
+ * Suscripción en tiempo real a una conversación. Devuelve la función para
+ * cerrarla. Los eventos propios se descartan para no duplicar el optimista.
+ */
+export async function subscribeToConversation(
+  conversationId: string,
+  handlers: { onInsert: (m: RemoteMessage) => void; onDelete: (id: string) => void },
+): Promise<() => void> {
+  const client = await getClient();
+  if (!client) return () => undefined;
+
+  const channel = client
+    .channel(`conv:${conversationId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => handlers.onInsert(mapMessage(payload.new as MessageRow)),
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        const old = payload.old as { id?: string };
+        if (old.id) handlers.onDelete(old.id);
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/** Presencia: quién está conectado ahora mismo en un espacio. */
+export async function trackPresence(
+  roomId: string,
+  me: { id: string; name: string },
+  onSync: (users: { id: string; name: string }[]) => void,
+): Promise<() => void> {
+  const client = await getClient();
+  if (!client) return () => undefined;
+
+  const channel = client.channel(`presence:${roomId}`, {
+    config: { presence: { key: me.id } },
+  });
+
+  channel
+    .on('presence', { event: 'sync' }, () => {
+      const state = channel.presenceState() as Record<string, { name?: string }[]>;
+      onSync(
+        Object.entries(state).map(([id, metas]) => ({
+          id,
+          name: metas[0]?.name ?? 'Jugador',
+        })),
+      );
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') void channel.track({ name: me.name });
+    });
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

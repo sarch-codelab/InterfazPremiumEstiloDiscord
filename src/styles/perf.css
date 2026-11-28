@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Modo de rendimiento
+   --------------------------------------------------------------------------
+   El atributo `data-perf="max"` lo pone `lib/perf.ts` en <html> antes del
+   primer render. Aquí se apaga todo lo que cuesta frames.
+
+   Regla: no se oculta información ni se rompe la accesibilidad. Solo se
+   quitan capas decorativas, blur y transiciones.
+   ========================================================================== */
+
+/* ---------------------------- modo liviano ------------------------------- */
+html[data-perf='max'] *,
+html[data-perf='max'] *::before,
+html[data-perf='max'] *::after {
+  /* backdrop-filter es el mayor ladrón de FPS en GPUs integradas. */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* Se conservan los degradados de acento, pero sin capas de desenfoque. */
+html[data-perf='max'] .perf-blur,
+html[data-perf='max'] [class*='blur-2xl'],
+html[data-perf='max'] [class*='blur-3xl'] {
+  display: none !important;
+}
+
+/* Las imágenes decorativas grandes no se descargan ni se pintan. */
+html[data-perf='max'] .perf-decoration {
+  display: none !important;
+}
+
+/* El foco visible SÍ se mantiene: es accesibilidad, no decoración. */
+html[data-perf='max'] *:focus-visible {
+  outline: 2px solid #7c5cff !important;
+  outline-offset: 2px !important;
+}
+
+/* ---------------------------- modo equilibrado --------------------------- */
+html[data-perf='balanced'] {
+  /* Nada especial: la estética completa. El único límite es el presupuesto
+     de render de las listas, que se aplica en el componente. */
+}
+
+/* -------------------- respeto por la preferencia del sistema ------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --------------------------- utilidades propias -------------------------- */
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Contención de layout: aísla el coste de recalcular listas largas. */
+.message-window {
+  contain: layout style paint;
+}
+
+/* Promoción a capa propia solo donde aporta: el hilo de mensajes. */
+.perf-layer {
+  will-change: transform;
+}
+
+html[data-perf='max'] .perf-layer {
+  will-change: auto;
+}
