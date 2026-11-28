@@ -11,6 +11,14 @@ export interface User {
   /** Color de acento para el nombre en el chat. */
   accent: string;
   role?: 'owner' | 'admin' | 'member';
+  /**
+   * Foto de perfil ya resuelta (URL firmada o externa).
+   *
+   * Faltaba: el avatar de `User` se dibujaba siempre con iniciales aunque el
+   * perfil tuviera foto, así que en el chat, los miembros y las DMs salías con
+   * letras mientras en tu tarjeta salía tu imagen.
+   */
+  image?: string | null;
 }
 
 export interface Reaction {

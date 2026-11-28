@@ -13,6 +13,8 @@ interface HomePageProps {
   messages: Record<string, Message[]>;
   unread: Record<string, number>;
   profileName: string;
+  /** Foto de perfil propia, si hay. */
+  profileAvatar?: string | null;
   musicVisible: boolean;
   onToggleMusic: () => void;
   onOpenDm: (conversationId: string) => void;
@@ -26,6 +28,7 @@ export function HomePage({
   messages,
   unread,
   profileName,
+  profileAvatar,
   musicVisible,
   onToggleMusic,
   onOpenDm,
@@ -101,7 +104,12 @@ export function HomePage({
               {/* `self-start`: en columna un hijo flex se estira a lo ancho y el
                   avatar salía gigante en móvil. */}
               <div className="self-start flex-shrink-0">
-                <Avatar initials={profileName.slice(0, 2).toUpperCase()} name={profileName} size={56} />
+                <Avatar
+                  image={profileAvatar}
+                  initials={profileName.slice(0, 2).toUpperCase()}
+                  name={profileName}
+                  size={56}
+                />
               </div>
               <div className="flex-1">
                 <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#A3F51E] mb-1.5">
@@ -168,7 +176,7 @@ export function HomePage({
                         onClick={() => onOpenDm(dm.id)}
                         className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-(--app-bg-3)/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                       >
-                        <Avatar initials={user.initials} name={user.name} size={34} status={user.status} />
+                        <Avatar image={user.image} initials={user.initials} name={user.name} size={34} status={user.status} />
                         <span className="flex-1 min-w-0">
                           <span className="block text-sm font-medium text-(--app-text) truncate">
                             {user.name}

@@ -10,8 +10,8 @@ import {
   type RemoteUser,
 } from './backend';
 import { isBackendConfigured } from './supabaseClient';
-import { fetchProfile, resolveImageUrl } from './profile';
-import { getState, hasBackendSession, mergeRemote, setProfileFromAccount } from '../store/store';
+import { fetchPeers, fetchProfile, resolveImageUrl } from './profile';
+import { getState, hasBackendSession, mergeRemote, setProfileFromAccount, setRemoteUserId } from '../store/store';
 import type { Server } from '../types';
 
 /**
@@ -92,6 +92,9 @@ export async function pullAll(): Promise<boolean> {
     // pisa lo que hubiera guardado: subías una foto, recargabas y volvía la
     // de la cuenta. Los datos de la sesión quedan solo como relleno inicial.
     if (session) {
+      // Antes de tocar el perfil: es lo que hace que tus mensajes guarden tu
+      // uuid como autor en vez de 'me'.
+      setRemoteUserId(session.id);
       const remote = await fetchProfile(session.id);
       // Con perfil remoto manda lo guardado; si esa fila no existe todavía, se
       // usa la foto de la cuenta tal cual viene (ya es una URL completa).
@@ -105,6 +108,20 @@ export async function pullAll(): Promise<boolean> {
         avatar,
         banner,
       });
+
+      // Sin esto, tu foto salía en tu tarjeta y con iniciales en el chat, los
+      // miembros y las menciones. Es tolerante a fallos: si la función no está
+      // desplegada todavía, se sigue con las iniciales.
+      const peers = await fetchPeers();
+      if (peers.ok) {
+        const peerMap = Object.fromEntries(
+          Object.entries(peers.data).map(([id, peer]) => [
+            id,
+            { name: peer.name, handle: peer.handle, image: peer.image, accent: peer.accent ?? undefined },
+          ]),
+        );
+        mergeRemote({ peers: peerMap });
+      }
     }
     const spacesResult = await fetchSpaces();
 

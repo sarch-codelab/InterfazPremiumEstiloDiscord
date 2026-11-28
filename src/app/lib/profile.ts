@@ -26,6 +26,13 @@ const AVATAR_EDGE = 512;
 const BANNER_EDGE = 1280;
 const QUALITY = 0.85;
 
+export interface RemotePeer {
+  name: string;
+  handle: string;
+  image: string | null;
+  accent: string | null;
+}
+
 export interface RemoteProfile {
   displayName: string;
   handle: string;
@@ -188,4 +195,46 @@ export async function resolveImageUrl(stored: string | null | undefined): Promis
   // El `v` se conserva: al cambiar la foto el nombre del archivo no cambia y,
   // sin él, el navegador seguiría enseñando la anterior.
   return data?.signedUrl ? (version ? `${data.signedUrl}&${version}` : data.signedUrl) : null;
+}
+
+/**
+ * Perfiles de quienes comparten espacio contigo, con la foto ya firmada.
+ *
+ * Hacía falta para que el chat, la lista de miembros y las menciones enseñaran
+ * la cara de los demás. Se llama a `nx_space_peers()` y no se lee la tabla:
+ * esa función devuelve solo tus compañeros, mientras que leer `nx_profiles`
+ * deja que cualquiera con sesión descargue la lista completa de usuarios.
+ */
+export async function fetchPeers(): Promise<ProfileResult<Record<string, RemotePeer>>> {
+  const client = await getClient();
+  if (!client) return { ok: false, error: 'Sin servidor configurado' };
+
+  const { data, error } = await client.rpc('nx_space_peers');
+  if (error) return { ok: false, error: error.message };
+
+  const rows = (data ?? []) as {
+    id: string;
+    display_name: string | null;
+    handle: string | null;
+    avatar_url: string | null;
+    accent: string | null;
+  }[];
+
+  // Firmar en paralelo: con 20 compañeros, una detrás de otra son 20 viajes.
+  const entries = await Promise.all(
+    rows.map(async (row) => {
+      const image = await resolveImageUrl(row.avatar_url);
+      return [
+        row.id,
+        {
+          name: row.display_name ?? '',
+          handle: row.handle ?? '',
+          image,
+          accent: row.accent ?? null,
+        },
+      ] as const;
+    }),
+  );
+
+  return { ok: true, data: Object.fromEntries(entries) };
 }

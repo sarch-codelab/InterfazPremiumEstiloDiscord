@@ -3,6 +3,8 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check, LogOut, Pencil, X } from 'lucide-react';
 import { useAppState, actions } from '../store/store';
 import { signOut } from '../lib/backend';
+import { getAccount } from '../lib/sync';
+import { saveProfile as saveProfileRemote } from '../lib/profile';
 import { OWN_USER_ID } from '../store/seed';
 import { Avatar } from './Avatar';
 import { IconButton } from './ui/IconButton';
@@ -18,11 +20,34 @@ export function MyProfileCard() {
   const [name, setName] = useState(state.profile.name);
   const [signingOut, setSigningOut] = useState(false);
 
-  const save = () => {
+  /**
+   * Guarda el nombre visible.
+   *
+   * Antes solo tocaba el estado en memoria y la tarjeta decía "se guarda en tu
+   * navegador": recargabas y volvía el nombre anterior. Ahora se escribe en
+   * `nx_profiles` si hay sesión, y si falla se revierte en pantalla para no
+   * dejar un nombre que no está guardado en ningún sitio.
+   */
+  const save = async () => {
     const clean = name.trim();
-    if (clean) actions.updateProfile({ name: clean });
-    else setName(state.profile.name);
+    const previous = state.profile.name;
+    if (!clean) {
+      setName(previous);
+      setEditing(false);
+      return;
+    }
+
+    actions.updateProfile({ name: clean });
     setEditing(false);
+
+    const account = getAccount();
+    if (account?.id) {
+      const saved = await saveProfileRemote({ userId: account.id, displayName: clean });
+      if (!saved.ok) {
+        actions.updateProfile({ name: previous });
+        setName(previous);
+      }
+    }
   };
 
   return (
@@ -66,7 +91,7 @@ export function MyProfileCard() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') save();
+                    if (e.key === 'Enter') void save();
                     if (e.key === 'Escape') {
                       setName(state.profile.name);
                       setEditing(false);
@@ -75,7 +100,7 @@ export function MyProfileCard() {
                   autoFocus
                   className="flex-1 bg-(--app-bg-1) border border-[#7C3AED]/50 rounded-md px-2 py-1 text-base font-bold text-(--app-text) focus:outline-none"
                 />
-                <IconButton label="Guardar nombre" size="sm" tone="success" onClick={save}>
+                <IconButton label="Guardar nombre" size="sm" tone="success" onClick={() => void save()}>
                   <Check className="w-4 h-4" aria-hidden />
                 </IconButton>
                 <IconButton
@@ -101,9 +126,20 @@ export function MyProfileCard() {
             )}
             <p className="text-sm text-(--app-text)/60 mb-3">@{state.profile.handle}</p>
 
+            {/*
+              Esto decía "En línea" con un punto verde fijo, tanto si tenías
+              sesión como si no. No hay sistema de presencia para el perfil
+              propio (solo dentro de las salas de voz), así que se distingue lo
+              que sí se sabe: si hay cuenta conectada o estás en local.
+            */}
             <div className="flex items-center gap-2">
-              <span aria-hidden className="w-3 h-3 rounded-full bg-[#A3F51E]" />
-              <span className="text-sm font-medium text-(--app-text)/85">En línea</span>
+              <span
+                aria-hidden
+                className={`w-3 h-3 rounded-full ${getAccount() ? 'bg-[#A3F51E]' : 'bg-[#6B6B78]'}`}
+              />
+              <span className="text-sm font-medium text-(--app-text)/85">
+                {getAccount() ? 'Conectado con tu cuenta' : 'Solo en este navegador'}
+              </span>
             </div>
           </div>
 
@@ -111,8 +147,13 @@ export function MyProfileCard() {
             <h4 className="text-xs font-semibold text-(--app-text)/70 uppercase tracking-wide mb-2">
               Sobre mí
             </h4>
-            <p className="text-sm text-(--app-text)/85 leading-relaxed">
-              Diseñando y construyendo interfaces premium. Este perfil se guarda en tu navegador.
+            {/*
+              Antes había una frase inventada ("Diseñando y construyendo
+              interfaces premium") que salía como biografía de cualquiera.
+              Mientras no exista el campo, es mejor no inventar nada.
+            */}
+            <p className="text-sm text-(--app-text)/60 leading-relaxed">
+              Todavía no hay biografía. Se añadirá con el perfil público.
             </p>
           </div>
 
