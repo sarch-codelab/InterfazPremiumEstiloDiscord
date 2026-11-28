@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { AppState, Message, Profile, Reaction, ThemeId } from '../types';
 import { createInitialState, OWN_USER_ID, STATE_VERSION, STORAGE_KEY } from './seed';
+import type { RemoteMessage } from '../lib/backend';
+import { pushMessage } from '../lib/sync';
 
 /* -------------------------------------------------------------------------- */
 /* Persistencia segura (localStorage puede fallar en modo privado o con       */
@@ -44,6 +46,93 @@ function loadState(): AppState {
 /* -------------------------------------------------------------------------- */
 
 let state: AppState = loadState();
+
+/**
+ * ¿Hay una sesión de Supabase detrás? Sin esto, `sync` no puede distinguir
+ * "modo local a propósito" de "el usuario ya entró y esto se está guardando
+ * solo en el navegador", que es exactamente el fallo que había.
+ */
+let backendSession = false;
+
+export function setBackendSession(on: boolean): void {
+  backendSession = on;
+}
+
+export function hasBackendSession(): boolean {
+  return backendSession;
+}
+
+/**
+ * Vuelca datos venidos de la base en el estado.
+ *
+ * Dos reglas:
+ *  - Los mensajes remotos **reemplazan** a los locales del mismo canal. Si se
+ *    mezclaran, quedarían duplicados y los "simulados" seguirían apareciendo
+ *    como si el servidor los hubiera confirmado.
+ *  - Los espacios remotos traen canales con id real (uuid). Se mapean al
+ *    modelo de la UI conservando ese id, para que el resto del código siga
+ *    funcionando sin saber de dónde vienen.
+ */
+export function mergeRemote(input: {
+  servers?: import('../lib/backend').RemoteSpace[];
+  channels?: Record<string, import('../lib/backend').RemoteChannel[]>;
+  ownerId?: string | null;
+  messages?: Record<string, RemoteMessage[]>;
+}): void {
+  setState((s) => {
+    const next = { ...s };
+
+    if (input.servers && input.servers.length > 0) {
+      const remote = input.servers.map((space) => ({
+        id: space.id,
+        name: space.name,
+        icon: space.icon ?? space.name.slice(0, 1).toUpperCase(),
+        accent: space.accent ?? '#7C3AED',
+        isRemote: true,
+        channels: [] as { id: string; name: string; type: 'text' | 'voice' }[],
+      }));
+      // Se conservan los canales ya conocidos para no vaciar la barra lateral
+      // mientras llegan desde la base.
+      next.servers = remote.map((r, i) => ({
+        ...r,
+        channels: s.servers[i]?.channels ?? [],
+      }));
+      next.activeServerId = next.servers[0]?.id ?? s.activeServerId;
+    }
+
+    if (input.channels && next.servers) {
+      next.servers = next.servers.map((server) => {
+        const rows = input.channels?.[server.id];
+        if (!rows) return server;
+        return {
+          ...server,
+          channels: rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            type: row.kind,
+          })),
+        };
+      });
+    }
+
+    if (input.messages) {
+      const merged: Record<string, Message[]> = { ...s.messages };
+      for (const [conversationId, rows] of Object.entries(input.messages)) {
+        merged[conversationId] = rows.map((row) => ({
+          id: row.id,
+          authorId: row.authorId,
+          content: row.content,
+          createdAt: row.createdAt,
+          reactions: [],
+          editedAt: row.editedAt ?? undefined,
+        }));
+      }
+      next.messages = merged;
+    }
+
+    return next;
+  });
+}
 const listeners = new Set<() => void>();
 let persistTimer: number | undefined;
 
@@ -182,7 +271,15 @@ export const actions = {
     });
   },
 
-  /** Añade un mensaje propio con UI optimista. Devuelve el id local. */
+  /**
+   * Añade un mensaje propio con UI optimista. Devuelve el id local.
+   *
+   * Si hay sesión, el mensaje se escribe **de verdad** en Supabase y la UI se
+   * queda en `pending` hasta que el servidor confirma con su propio id. Antes
+   * esto se cerraba con un setTimeout de 450 ms que se hacía pasar por
+   * confirmación: por eso la base tenía cero mensajes mientras la app decía
+   * haber enviado todo.
+   */
   sendMessage(conversationId: string, content: string): string {
     const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const message: Message = {
@@ -197,18 +294,41 @@ export const actions = {
       ...s,
       messages: { ...s.messages, [conversationId]: [...(s.messages[conversationId] ?? []), message] },
     }));
-    // Simulación de confirmación del "servidor".
-    window.setTimeout(() => {
+
+    void pushMessage({
+      conversationId,
+      content,
+      authorName: state.profile.name || 'Jugador',
+    }).then((remote) => {
+      if (!remote) {
+        // Sin sesión es modo local de verdad: se confirma en local y se dice.
+        // Con sesión, si no hubo confirmación el mensaje NO se envió: se
+        // marca como fallido en vez de fingir que sí.
+        setState((s) => ({
+          ...s,
+          messages: {
+            ...s.messages,
+            [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
+              m.id === id ? { ...m, pending: false, failed: hasBackendSession() } : m,
+            ),
+          },
+        }));
+        return;
+      }
+
+      // Confirmado: se cambia el id local por el real para que, cuando llegue
+      // por realtime o al recargar, no se duplique.
       setState((s) => ({
         ...s,
         messages: {
           ...s.messages,
           [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
-            m.id === id ? { ...m, pending: false } : m,
+            m.id === id ? { ...m, id: remote.id, createdAt: remote.createdAt, pending: false } : m,
           ),
         },
       }));
-    }, 450);
+    });
+
     return id;
   },
 

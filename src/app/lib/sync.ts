@@ -1,0 +1,149 @@
+import {
+  createSpaceWithChannels,
+  fetchChannels,
+  fetchMessages,
+  fetchSpaces,
+  sendRemoteMessage,
+  currentSession,
+  type RemoteMessage,
+} from './backend';
+import { isBackendConfigured } from './supabaseClient';
+import { getState, hasBackendSession, mergeRemote } from '../store/store';
+import type { Server } from '../types';
+
+/**
+ * Puente entre el estado en memoria y Supabase.
+ *
+ * Regla que se rompió antes y no se puede volver a romper: **si hay sesión,
+ * lo que ves viene de la base de datos**. El almacenamiento local queda solo
+ * como caché de arranque para que la primera pintura no parpadee; nunca como
+ * destino final de lo que se escribe.
+ *
+ * Todo aquí es tolerante a fallos: si Supabase no responde, la app sigue
+ * funcionando en local y lo dice, en lugar de fingir que guardó.
+ */
+
+export type SyncState = 'off' | 'syncing' | 'ready' | 'error';
+
+let state: SyncState = 'off';
+let detail: string | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: SyncState, why: string | null = null) {
+  state = next;
+  detail = why;
+  listeners.forEach((l) => l());
+}
+
+export function getSyncState(): { state: SyncState; detail: string | null } {
+  return { state, detail };
+}
+
+export function subscribeSync(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** El espacio al que pertenecen los canales de la app. */
+function primarySpace(servers: Server[]): Server | undefined {
+  return servers[0];
+}
+
+/**
+ * Trae espacios, canales y mensajes, y los vuelca en el estado.
+ *
+ * Se llama al arrancar con sesión y después de cada escritura. El identificador
+ * de canal se conserva tal cual (`c-anal-general`), así que el mapa de mensajes
+ * ya está indexado por la misma clave que usa la UI.
+ */
+export async function pullAll(): Promise<boolean> {
+  if (!isBackendConfigured() || !hasBackendSession()) {
+    set('off');
+    return false;
+  }
+
+  set('syncing');
+  try {
+    const session = await currentSession();
+    const spacesResult = await fetchSpaces();
+
+    if (!spacesResult.ok) {
+      set('error', spacesResult.error);
+      return false;
+    }
+
+    // Espacios remotos -> servidores de la UI. Si la cuenta todavía no tiene
+    // ninguno, se crea el suyo de verdad: un estado sembrado solo en el
+    // navegador es lo que hacía que la base quedara vacía para siempre.
+    let remoteSpaces = spacesResult.data;
+    if (remoteSpaces.length === 0 && session) {
+      const created = await createSpaceWithChannels({
+        name: 'Mi espacio',
+        icon: 'M',
+        accent: '#7C3AED',
+      });
+      if (created.ok) remoteSpaces = [created.data.space];
+    }
+    if (remoteSpaces.length > 0) {
+      mergeRemote({ servers: remoteSpaces, ownerId: session?.id ?? null });
+    }
+
+    // Canales reales de cada espacio: sus ids son los que indexan los
+    // mensajes, así que sin esto se estaría consultando con ids inventados.
+    for (const space of remoteSpaces) {
+      const channels = await fetchChannels(space.id);
+      if (channels.ok) mergeRemote({ channels: { [space.id]: channels.data } });
+    }
+
+    // Mensajes de cada canal que la UI conoce. En serie y no en paralelo: son
+    // pocas consultas y así el orden es predecible si algo falla.
+    const current = getState();
+    for (const server of current.servers) {
+      for (const channel of server.channels) {
+        const result = await fetchMessages(channel.id, 50);
+        if (result.ok) mergeRemote({ messages: { [channel.id]: result.data } });
+      }
+    }
+
+    set('ready');
+    return true;
+  } catch (error) {
+    set('error', (error as Error).message);
+    return false;
+  }
+}
+
+/**
+ * Escribe un mensaje en Supabase.
+ *
+ * Devuelve el mensaje confirmado, o `null` si no hay sesión o la escritura
+ * falló. Quien llama decide qué hacer con el pendiente; lo que no se hace es
+ * marcarlo como enviado sin haberlo enviado.
+ */
+export async function pushMessage(input: {
+  conversationId: string;
+  content: string;
+  authorName: string;
+}): Promise<RemoteMessage | null> {
+  if (!isBackendConfigured() || !hasBackendSession()) return null;
+
+  const session = await currentSession();
+  if (!session) return null;
+
+  const space = primarySpace(getState().servers);
+  const result = await sendRemoteMessage({
+    conversationId: input.conversationId,
+    authorId: session.id,
+    authorName: input.authorName,
+    content: input.content,
+    clientId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    spaceId: space?.isRemote ? space.id : null,
+  });
+
+  if (!result.ok) {
+    set('error', result.error);
+    return null;
+  }
+  set('ready');
+  return result.data;
+}

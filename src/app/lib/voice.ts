@@ -266,7 +266,8 @@ export class VoiceEngine {
 
     stream.getTracks().forEach((track) => track.stop());
     await this.renegotiateAll();
-    this.events.onScreenShare?.(null);
+    // Se avisa con `null` (nadie comparte) salvo que quede pantalla remota.
+    this.events.onScreenShare?.(this.remoteScreenOwner);
   }
 
   private localUserId(): string {
@@ -543,7 +544,11 @@ export class VoiceEngine {
     const pc = this.peerFor(peerId, 'sfu');
     if (pc.signalingState !== 'stable') return;
 
-    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    // `offerToReceiveAudio` + `offerToReceiveVideo`: sin el segundo, la pista
+    // de pantalla se añade al objeto local pero la oferta no abre un m-line
+    // de vídeo, así que el otro extremo nunca recibe imagen aunque la UI diga
+    // que se está compartiendo.
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
     await pc.setLocalDescription(offer);
     this.sfu.sendSdp(peerId, offer, 'offer');
   }
@@ -653,7 +658,10 @@ export class VoiceEngine {
     if (!pc || pc.signalingState !== 'stable') return;
 
     try {
-      const offer = await pc.createOffer();
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: this.screenStream !== null || this.remoteScreen !== null,
+      });
       await pc.setLocalDescription(offer);
       if (this.transport === 'sfu') {
         this.sfu?.sendSdp(userId, offer, 'offer');
@@ -702,7 +710,7 @@ export class VoiceEngine {
   async callPeer(userId: string): Promise<void> {
     if (!this.localStream || userId === this.options?.userId) return;
     const pc = this.peerFor(userId);
-    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
     await pc.setLocalDescription(offer);
     this.broadcast({ kind: 'offer', to: userId, payload: offer });
   }

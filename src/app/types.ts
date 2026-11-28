@@ -43,6 +43,8 @@ export interface Server {
   icon: string;
   accent: string;
   channels: Channel[];
+  /** Viene de Supabase (no del estado sembrado en el navegador). */
+  isRemote?: boolean;
 }
 
 export interface DmConversation {
