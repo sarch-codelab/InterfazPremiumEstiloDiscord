@@ -39,19 +39,48 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-// jsdom no implementa matchMedia ni ResizeObserver.
+/**
+ * `matchMedia` con resultado coherente con el ancho.
+ *
+ * Antes devolvía siempre `matches: false`, así que en jsdom la app se creía
+ * siempre de escritorio. Para las pruebas de móvil eso es un problema: es
+ * imposible simular un teléfono y las pruebas fallan por el mock, no por el
+ * código. Ahora la media query de móvil responde según `innerWidth`.
+ *
+ * jsdom no implementa matchMedia ni ResizeObserver.
+ */
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  }),
+  configurable: true,
+  value: (query: string) => {
+    const narrow = window.innerWidth < 1024;
+    return {
+      matches: query.includes('max-width') ? narrow : !narrow && query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    };
+  },
+});
+
+/**
+ * Ancho de ventana configurable.
+ *
+ * jsdom fija `innerWidth` en 1024 y muchas veces no se deja redefinir, así que
+ * las pruebas de móvil no podían simular un teléfono: la app se montaba en modo
+ * escritorio y las aserciones fallaban sin que el código estuviera mal.
+ *
+ * Se deja un valor por defecto de escritorio y cada prueba de móvil lo cambia
+ * antes de montar.
+ */
+Object.defineProperty(window, 'innerWidth', {
+  configurable: true,
+  writable: true,
+  value: 1280,
 });
 
 // jsdom no implementa scrollIntoView

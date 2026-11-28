@@ -498,26 +498,27 @@ export default function App() {
       </a>
 
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Barra de servidores */}
-        {(!isMobile || !mobileSidebarOpen) && (
-          <ServerSidebar
-            servers={state.servers}
-            activeServerId={activeServer?.id ?? ''}
-            activeView={inHome && !isSection ? 'home' : isSection ? 'home' : 'server'}
-            onHomeClick={goHome}
-            onServerClick={goServer}
-            activeSection={section}
-            onSelectSection={(s) => navigate({ name: 'section', section: s })}
-            lfgCount={social.posts.filter((p) => p.status === 'open').length}
-            unreadTotal={Object.values(unreadMap).reduce((a, b) => a + b, 0)}
-          />
-        )}
+        {/* Barra de servidores.
+            En móvil se queda siempre visible: es la forma de cambiar de
+            servidor. Antes se ocultaba al abrir la lista y no había manera de
+            ver ni tocar la columna de servidores. */}
+        <ServerSidebar
+          servers={state.servers}
+          activeServerId={activeServer?.id ?? ''}
+          activeView={inHome && !isSection ? 'home' : isSection ? 'home' : 'server'}
+          onHomeClick={goHome}
+          onServerClick={goServer}
+          activeSection={section}
+          onSelectSection={(s) => navigate({ name: 'section', section: s })}
+          lfgCount={social.posts.filter((p) => p.status === 'open').length}
+          unreadTotal={Object.values(unreadMap).reduce((a, b) => a + b, 0)}
+        />
 
         {/* Barra lateral secundaria */}
         {showHomeSidebar && (
           <div
-            className="flex-shrink-0 h-full"
-            style={{ width: isMobile ? 'calc(100vw - 56px)' : sidebarWidth }}
+            className={isMobile ? 'flex-1 min-w-0 h-full' : 'flex-shrink-0 h-full'}
+            style={isMobile ? undefined : { width: sidebarWidth }}
           >
             <HomeSidebar
               dms={state.dms}
@@ -532,7 +533,10 @@ export default function App() {
         )}
 
         {showChannelSidebar && activeServer && (
-          <div className="flex-shrink-0 h-full flex" style={{ width: isMobile ? 'calc(100vw - 56px)' : sidebarWidth }}>
+          <div
+            className={isMobile ? 'flex-1 min-w-0 h-full flex' : 'flex-shrink-0 h-full flex'}
+            style={isMobile ? undefined : { width: sidebarWidth }}
+          >
             <ChannelSidebar
               server={activeServer}
               activeChannelId={resolvedChannel?.channel.id}
@@ -567,7 +571,13 @@ export default function App() {
         )}
 
         {/* Contenido principal */}
-        <main id="main-content" className="flex-1 min-w-0 flex">
+        {/* En móvil, con la lista abierta, el contenido no se pinta: la lista
+            ocupa su sitio en vez de empujarlo a una columna de 200 px. Antes
+            convivían los tres paneles a la vez y el chat quedaba ilegible. */}
+        <main
+          id="main-content"
+          className={`flex-1 min-w-0 flex ${isMobile && mobileSidebarOpen ? 'hidden' : ''}`}
+        >
           {mainContent()}
         </main>
 
