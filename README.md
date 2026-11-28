@@ -143,9 +143,10 @@ npm run dev
 2. Abre **SQL Editor** y ejecuta, en este orden:
    [`supabase/schema.sql`](./supabase/schema.sql) y [`supabase/voice.sql`](./supabase/voice.sql).
    Son idempotentes y crean tablas, RLS, triggers y realtime.
-3. En **Authentication → Providers** activa **Discord** (es el botón principal), Email y,
-   opcionalmente, Google.
-4. Copia la URL del proyecto y la llave `anon` al `.env`.
+3. En **Authentication → Providers** activa solo **Discord**. Esa es la decisión del
+   producto: sin formularios, sin contraseñas, sin Google. La app tiene modo local para
+   probar sin backend, pero la cuenta real entra por Discord.
+4. Copia la URL del proyecto y la llave `publishable` al `.env` (y a Vercel).
 5. Reinicia. En Ajustes → *Cuenta y Sync* verás "Conectado a Supabase".
 
 **Qué hace el esquema**
