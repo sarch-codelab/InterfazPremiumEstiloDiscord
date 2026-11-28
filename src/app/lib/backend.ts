@@ -475,6 +475,103 @@ export async function createSpaceWithChannels(input: {
   });
 }
 
+/**
+ * Crea un espacio vacío. Devuelve `null` sin sesión.
+ *
+ * Se separa de `createSpaceWithChannels` porque la UI crea servidores uno a
+ * uno, y solo el primero lleva canales por defecto.
+ */
+export async function createSpace(input: {
+  name: string;
+  icon: string;
+  accent: string;
+}): Promise<BackendResult<RemoteSpace>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const session = await currentSession();
+  if (!session) return fail('Sin sesión');
+
+  const slug =
+    input.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'espacio';
+
+  const { data, error } = await client
+    .from('nx_spaces')
+    .insert({
+      name: input.name,
+      slug: `${slug}-${Math.random().toString(36).slice(2, 6)}`,
+      icon: input.icon,
+      accent: input.accent,
+      is_public: true,
+      owner_id: session.id,
+    })
+    .select('id, name, slug, icon, accent, is_public, owner_id')
+    .single();
+
+  if (error) return fail(messageOf(error));
+  const row = data as {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    accent: string | null;
+    is_public: boolean;
+    owner_id: string | null;
+  };
+  return ok({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    icon: row.icon,
+    accent: row.accent,
+    isPublic: row.is_public,
+    ownerId: row.owner_id,
+  });
+}
+
+export async function createChannelRemote(input: {
+  spaceId: string;
+  name: string;
+  kind: 'text' | 'voice';
+}): Promise<BackendResult<RemoteChannel>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('nx_channels')
+    .insert({
+      space_id: input.spaceId,
+      name: input.name,
+      kind: input.kind,
+      position: Math.floor(Date.now() / 1000) % 1000,
+    })
+    .select('id, space_id, name, kind, position, topic')
+    .single();
+
+  if (error) return fail(messageOf(error));
+  const row = data as {
+    id: string;
+    space_id: string;
+    name: string;
+    kind: 'text' | 'voice';
+    position: number | null;
+    topic: string | null;
+  };
+  return ok({
+    id: row.id,
+    spaceId: row.space_id,
+    name: row.name,
+    kind: row.kind,
+    position: row.position,
+    topic: row.topic,
+  });
+}
+
 export async function fetchChannels(spaceId: string): Promise<BackendResult<RemoteChannel[]>> {
   const client = await getClient();
   if (!client) return fail('Modo local');

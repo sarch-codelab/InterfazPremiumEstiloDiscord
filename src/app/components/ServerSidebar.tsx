@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Activity, Gamepad2, Home, Plus, Shield, Swords, Trophy } from 'lucide-react';
 import type { Server } from '../types';
 import { Modal } from './ui/Modal';
+import { actions, hasBackendSession } from '../store/store';
 import { LogoMark } from './brand/Logo';
 
 export type RailSection = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
@@ -40,6 +41,8 @@ export function ServerSidebar({
 }: ServerSidebarProps) {
   const [railTooltip, setRailTooltip] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [newServerName, setNewServerName] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const sections: { id: RailSection; label: string; icon: typeof Swords; color: string; badge?: number }[] = [
     { id: 'lfg', label: 'Buscar grupo', icon: Swords, color: '#7C3AED', badge: lfgCount },
@@ -195,22 +198,82 @@ export function ServerSidebar({
 
       <Modal
         open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        title="Añadir servidor"
+        onClose={() => {
+          setDialogOpen(false);
+          setNewServerName('');
+          setCreateError(null);
+        }}
+        title="Crear servidor"
         footer={
-          <button
-            type="button"
-            onClick={() => setDialogOpen(false)}
-            className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-medium hover:bg-[#6B2ED6]"
-          >
-            Entendido
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setDialogOpen(false);
+                setNewServerName('');
+                setCreateError(null);
+              }}
+              className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-(--app-text) text-sm font-medium hover:bg-(--app-bg-4)"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!newServerName.trim()}
+              onClick={() => {
+                const id = actions.createServer(newServerName);
+                if (!id) {
+                  setCreateError(
+                    hasBackendSession()
+                      ? 'No se pudo crear. Inténtalo otra vez.'
+                      : 'Inicia sesión para crear servidores: sin cuenta no hay dónde guardarlos.',
+                  );
+                  return;
+                }
+                setDialogOpen(false);
+                setNewServerName('');
+                setCreateError(null);
+                onServerClick(id);
+              }}
+              className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none"
+            >
+              Crear
+            </button>
+          </>
         }
       >
-        <p className="text-sm text-(--app-text)/80 leading-relaxed">
-          La creación de servidores nuevos requiere un backend. En esta demo puedes navegar entre los{' '}
-          <strong>{servers.length} servidores</strong> incluidos y crear canales dentro de ellos.
+        <label className="block">
+          <span className="block text-xs font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5">
+            Nombre del servidor
+          </span>
+          <input
+            value={newServerName}
+            onChange={(e) => {
+              setNewServerName(e.target.value);
+              setCreateError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !newServerName.trim()) return;
+              const id = actions.createServer(newServerName);
+              if (id) {
+                setDialogOpen(false);
+                setNewServerName('');
+                onServerClick(id);
+              }
+            }}
+            placeholder="Mi comunidad"
+            autoFocus
+            className="w-full px-3 py-2.5 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/70"
+          />
+        </label>
+        <p className="mt-3 text-xs text-(--app-text)/55 leading-relaxed">
+          Se crea en tu cuenta con un canal <strong>#general</strong> listo para escribir.
         </p>
+        {createError && (
+          <p role="alert" className="mt-3 text-xs text-[#F5B324] bg-[#F5B324]/10 border border-[#F5B324]/30 rounded-md px-2.5 py-2">
+            {createError}
+          </p>
+        )}
       </Modal>
     </nav>
   );

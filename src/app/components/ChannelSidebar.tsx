@@ -29,6 +29,8 @@ interface ChannelSidebarProps {
   onBack: () => void;
   /** Contador de no leídos por canal (opcional). */
   unreadByChannel?: Record<string, number>;
+  /** Nombre del perfil real. Antes estaba escrito "JohnDoe" a mano. */
+  profileName?: string;
 }
 
 export function ChannelSidebar({
@@ -38,6 +40,7 @@ export function ChannelSidebar({
   onOpenSettings,
   onBack,
   unreadByChannel = {},
+  profileName = '',
 }: ChannelSidebarProps) {
   const [collapsedText, setCollapsedText] = useState(false);
   const [collapsedVoice, setCollapsedVoice] = useState(false);
@@ -231,11 +234,20 @@ export function ChannelSidebar({
         <img src={userRowBg} alt="" aria-hidden className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" />
         <div className="relative">
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-xs font-semibold text-white">
-            JD
+            {profileName
+              ? profileName
+                  .split(/\s+/)
+                  .map((w) => w[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase()
+              : 'TÚ'}
           </div>
           <AvatarDecoration size={36} />
         </div>
-        <span className="relative text-sm font-medium text-(--app-text) truncate">JohnDoe</span>
+        <span className="relative text-sm font-medium text-(--app-text) truncate">
+          {profileName || 'Tu cuenta'}
+        </span>
         <IconButton label="Abrir configuración" size="sm" className="relative ml-auto" onClick={onOpenSettings}>
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>

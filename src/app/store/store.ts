@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, Message, Profile, Reaction, ThemeId } from '../types';
+import type { AppState, Message, Profile, Reaction, Server, ThemeId } from '../types';
 import { createInitialState, OWN_USER_ID, STATE_VERSION, STORAGE_KEY } from './seed';
 import type { RemoteMessage } from '../lib/backend';
 import { pushMessage } from '../lib/sync';
+import { createChannelRemote, createSpace } from '../lib/backend';
 
 /* -------------------------------------------------------------------------- */
 /* Persistencia segura (localStorage puede fallar en modo privado o con       */
@@ -56,6 +57,32 @@ let backendSession = false;
 
 export function setBackendSession(on: boolean): void {
   backendSession = on;
+}
+
+/**
+ * Copia el perfil de la cuenta a `state.profile`.
+ *
+ * Solo se aplica si el perfil local está vacío o genérico: si alguien cambió
+ * su nombre dentro de la app, no se le pisa en cada arranque.
+ */
+export function setProfileFromAccount(account: {
+  displayName: string;
+  handle: string;
+  avatar: string | null;
+}): void {
+  setState((s) => {
+    const untouched = !s.profile.name || s.profile.name === 'JohnDoe';
+    if (!untouched) return s;
+    return {
+      ...s,
+      profile: {
+        name: account.displayName,
+        handle: account.handle,
+        avatar: account.avatar,
+        banner: s.profile.banner,
+      },
+    };
+  });
 }
 
 export function hasBackendSession(): boolean {
@@ -216,6 +243,63 @@ export const actions = {
   },
 
   /** Crea un canal de texto en el servidor indicado y devuelve su id. */
+  /**
+   * Crea un servidor.
+   *
+   * Con sesión se crea en Supabase y se devuelve su id real. Sin sesión no se
+   * crea nada: inventar un servidor solo en memoria era parte del problema
+   * (la app mostraba cosas que no existían en ningún sitio).
+   */
+  createServer(name: string): string | null {
+    const clean = name.trim();
+    if (!clean) return null;
+    if (!hasBackendSession()) return null;
+
+    const id = `pending-${Date.now()}`;
+    const placeholder: Server = {
+      id,
+      name: clean,
+      icon: clean.slice(0, 1).toUpperCase(),
+      accent: '#7C3AED',
+      channels: [],
+      isRemote: true,
+    };
+    setState((s) => ({ ...s, servers: [...s.servers, placeholder] }));
+
+    void createSpace({
+      name: clean,
+      icon: clean.slice(0, 1).toUpperCase(),
+      accent: '#7C3AED',
+    }).then(async (result) => {
+      if (!result.ok) {
+        // No se pudo crear: se quita el fantasma en vez de dejarlo ahí.
+        setState((s) => ({ ...s, servers: s.servers.filter((srv) => srv.id !== id) }));
+        return;
+      }
+      const space = result.data;
+      // Todo servidor nuevo necesita al menos un canal donde escribir.
+      const channel = await createChannelRemote({ spaceId: space.id, name: 'general', kind: 'text' });
+
+      setState((s) => ({
+        ...s,
+        servers: s.servers.map((srv) =>
+          srv.id === id
+            ? {
+                ...srv,
+                id: space.id,
+                channels: channel.ok
+                  ? [{ id: channel.data.id, name: channel.data.name, type: channel.data.kind }]
+                  : [],
+              }
+            : srv,
+        ),
+        activeServerId: s.activeServerId === id ? space.id : s.activeServerId,
+      }));
+    });
+
+    return id;
+  },
+
   createChannel(serverId: string, name: string, type: 'text' | 'voice' = 'text'): string | null {
     const clean = name
       .trim()
@@ -223,6 +307,7 @@ export const actions = {
       .replace(/\s+/g, '-')
       .replace(/[^a-z0-9-_áéíóúñ]/g, '');
     if (!clean) return null;
+
     const id = `${serverId.replace('srv-', '')}-${Date.now()}`;
     setState((s) => ({
       ...s,
@@ -232,6 +317,40 @@ export const actions = {
           : srv,
       ),
     }));
+
+    // Si el servidor vive en la base, el canal también tiene que vivir ahí: un
+    // canal solo local no recibe mensajes de nadie más.
+    const server = state.servers.find((srv) => srv.id === serverId);
+    if (server?.isRemote && hasBackendSession()) {
+      void createChannelRemote({ spaceId: serverId, name: clean, kind: type }).then((result) => {
+        if (!result.ok) {
+          setState((s) => ({
+            ...s,
+            servers: s.servers.map((srv) =>
+              srv.id === serverId
+                ? { ...srv, channels: srv.channels.filter((c) => c.id !== id) }
+                : srv,
+            ),
+          }));
+          return;
+        }
+        const remote = result.data;
+        setState((s) => ({
+          ...s,
+          servers: s.servers.map((srv) =>
+            srv.id === serverId
+              ? {
+                  ...srv,
+                  channels: srv.channels.map((c) =>
+                    c.id === id ? { id: remote.id, name: remote.name, type: remote.kind } : c,
+                  ),
+                }
+              : srv,
+          ),
+        }));
+      });
+    }
+
     return id;
   },
 
@@ -426,8 +545,16 @@ export const actions = {
     actions.markRead(conversationId);
   },
 
-  resetAll() {
-    state = createInitialState();
+  /**
+   * Vuelve al estado de arranque.
+   *
+   * `demo: true` carga los datos de ejemplo (usuarios, canales y mensajes
+   * inventados). Sirve para pruebas y para mirar el diseño; la app **nunca**
+   * lo usa en producción, que es justo lo que antes estaba mal: el estado
+   * sembrado era el estado real de todo el mundo.
+   */
+  resetAll(options: { demo?: boolean } = {}) {
+    state = createInitialState(options);
     persist();
     emit();
   },

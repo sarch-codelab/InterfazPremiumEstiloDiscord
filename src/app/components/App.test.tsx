@@ -11,7 +11,8 @@ function renderApp(hash = '#/') {
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear();
-    actions.resetAll();
+    // Datos de ejemplo explícitos para la prueba: el arranque real es vacío.
+    actions.resetAll({ demo: true });
     window.location.hash = '#/';
   });
 

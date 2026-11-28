@@ -6,7 +6,7 @@ import { formatDayLabel, formatTime, shouldGroup } from '../lib/format';
 
 describe('estado y acciones', () => {
   beforeEach(() => {
-    actions.resetAll();
+    actions.resetAll({ demo: true });
   });
 
   it('arranca con datos semilla coherentes', () => {

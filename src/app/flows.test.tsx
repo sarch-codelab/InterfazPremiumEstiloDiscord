@@ -17,7 +17,7 @@ function renderAt(hash: string) {
 describe('flujos de la aplicación', () => {
   beforeEach(() => {
     localStorage.clear();
-    actions.resetAll();
+    actions.resetAll({ demo: true });
     window.location.hash = '#/';
   });
 
