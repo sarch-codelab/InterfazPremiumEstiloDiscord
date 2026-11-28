@@ -779,3 +779,86 @@ create policy nx_push_own on public.nx_push_subscriptions
   for all to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- 11. DESCRIPCIÓN DEL ESPACIO
+--
+-- Discord la enseña en la tarjeta de invitación: es lo que convence a alguien
+-- de entrar o le hace desconfiar. Sin ella, la tarjeta solo puede decir el
+-- nombre y cuánta gente hay.
+-- ---------------------------------------------------------------------------
+alter table public.nx_spaces
+  add column if not exists description text check (description is null or char_length(description) <= 300);
+
+-- ---------------------------------------------------------------------------
+-- 12. VISTA PREVIA DE UNA INVITACIÓN
+--
+-- Lo que se enseña ANTES de entrar: icono, nombre, descripción y cuántos son.
+--
+-- Tres reglas, y las tres importan:
+--  1. **No consume el uso.** Mirar no es entrar. Si mirar gastara la
+--     invitación, una invitación de un uso moriría con la primera visita.
+--  2. **No requiere ser miembro.** Va como `security definer` porque el RLS de
+--     `nx_spaces` no deja leer espacios ajenos; si no, no habría nada que
+--     enseñar.
+--  3. **No filtra más de lo justo.** Nombre, icono, color, descripción y un
+--     contador. Ni ids de miembros, ni mensajes, ni dueño.
+-- ---------------------------------------------------------------------------
+create or replace function public.nx_invite_preview(p_code text)
+returns table (
+  space_id    uuid,
+  name        text,
+  icon        text,
+  accent      text,
+  description text,
+  member_count integer,
+  is_member   boolean,
+  error       text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_invite public.nx_invites;
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    return query select null::uuid, null::text, null::text, null::text, null::text, 0, false, 'Sin sesión'::text;
+    return;
+  end if;
+
+  select * into v_invite from public.nx_invites where code = p_code;
+
+  if not found then
+    return query select null::uuid, null::text, null::text, null::text, null::text, 0, false, 'La invitación no existe'::text;
+    return;
+  end if;
+
+  if v_invite.expires_at is not null and v_invite.expires_at < now() then
+    return query select null::uuid, null::text, null::text, null::text, null::text, 0, false, 'La invitación caducó'::text;
+    return;
+  end if;
+
+  if v_invite.max_uses is not null and v_invite.uses >= v_invite.max_uses then
+    return query select null::uuid, null::text, null::text, null::text, null::text, 0, false, 'La invitación ya no tiene usos'::text;
+    return;
+  end if;
+
+  return query
+  select
+    s.id,
+    s.name,
+    s.icon,
+    s.accent,
+    s.description,
+    (select count(*)::integer from public.nx_members m where m.space_id = s.id),
+    exists (select 1 from public.nx_members m where m.space_id = s.id and m.user_id = v_uid),
+    null::text
+  from public.nx_spaces s
+  where s.id = v_invite.space_id;
+end;
+$$;
+
+grant execute on function public.nx_invite_preview(text) to authenticated;
+grant execute on function public.nx_redeem_invite(text) to authenticated;

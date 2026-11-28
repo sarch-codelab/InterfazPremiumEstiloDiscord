@@ -43,6 +43,8 @@ export interface Server {
   icon: string;
   accent: string;
   channels: Channel[];
+  /** Se enseña en la tarjeta de invitación, antes de entrar. */
+  description?: string | null;
   /** Viene de Supabase (no del estado sembrado en el navegador). */
   isRemote?: boolean;
 }

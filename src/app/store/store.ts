@@ -121,6 +121,7 @@ export function mergeRemote(input: {
         name: space.name,
         icon: space.icon ?? space.name.slice(0, 1).toUpperCase(),
         accent: space.accent ?? '#7C3AED',
+        description: space.description ?? null,
         isRemote: true,
         channels: [] as { id: string; name: string; type: 'text' | 'voice' }[],
       }));
@@ -256,7 +257,7 @@ export const actions = {
    * crea nada: inventar un servidor solo en memoria era parte del problema
    * (la app mostraba cosas que no existían en ningún sitio).
    */
-  createServer(name: string): string | null {
+  createServer(name: string, description?: string): string | null {
     const clean = name.trim();
     if (!clean) return null;
     if (!hasBackendSession()) return null;
@@ -268,6 +269,7 @@ export const actions = {
       icon: clean.slice(0, 1).toUpperCase(),
       accent: '#7C3AED',
       channels: [],
+      description: description?.trim() || null,
       isRemote: true,
     };
     setState((s) => ({ ...s, servers: [...s.servers, placeholder] }));
@@ -275,6 +277,7 @@ export const actions = {
     void createSpace({
       name: clean,
       icon: clean.slice(0, 1).toUpperCase(),
+      description: description?.trim() || null,
       accent: '#7C3AED',
     }).then(async (result) => {
       if (!result.ok) {
@@ -529,6 +532,22 @@ export const actions = {
    * Si el remoto falla, el mensaje vuelve a su sitio en vez de desaparecer solo
    * para quien lo borró.
    */
+  /**
+   * Refleja en memoria la descripción ya guardada en el servidor.
+   *
+   * No escribe en la base: para eso está `updateSpaceDescription` en
+   * `backend.ts`. Aquí solo se evita que la UI muestre el valor viejo hasta la
+   * próxima recarga.
+   */
+  setServerDescription(serverId: string, description: string) {
+    setState((s) => ({
+      ...s,
+      servers: s.servers.map((server) =>
+        server.id === serverId ? { ...server, description: description || null } : server,
+      ),
+    }));
+  },
+
   deleteMessage(conversationId: string, messageId: string) {
     const previous = state.messages[conversationId]?.find((m) => m.id === messageId);
     if (!previous) return;

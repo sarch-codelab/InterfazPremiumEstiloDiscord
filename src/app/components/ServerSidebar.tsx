@@ -41,6 +41,7 @@ export function ServerSidebar({
 }: ServerSidebarProps) {
   const [railTooltip, setRailTooltip] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [newServerDescription, setNewServerDescription] = useState('');
   const [newServerName, setNewServerName] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -224,7 +225,7 @@ export function ServerSidebar({
               type="button"
               disabled={!newServerName.trim()}
               onClick={() => {
-                const id = actions.createServer(newServerName);
+                const id = actions.createServer(newServerName, newServerDescription);
                 if (!id) {
                   setCreateError(
                     hasBackendSession()
@@ -235,6 +236,7 @@ export function ServerSidebar({
                 }
                 setDialogOpen(false);
                 setNewServerName('');
+                setNewServerDescription('');
                 setCreateError(null);
                 onServerClick(id);
               }}
@@ -257,16 +259,33 @@ export function ServerSidebar({
             }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || !newServerName.trim()) return;
-              const id = actions.createServer(newServerName);
+              const id = actions.createServer(newServerName, newServerDescription);
               if (id) {
                 setDialogOpen(false);
                 setNewServerName('');
+                setNewServerDescription('');
                 onServerClick(id);
               }
             }}
             placeholder="Mi comunidad"
             autoFocus
             className="w-full px-3 py-2.5 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/70"
+          />
+        </label>
+
+        {/* Opcional, pero es lo que se lee en la tarjeta de invitación: sin
+            descripción, quien recibe el enlace solo ve un nombre y un número. */}
+        <label className="block mt-4">
+          <span className="block text-xs font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5">
+            Descripción <span className="normal-case font-normal text-(--app-text)/35">— opcional</span>
+          </span>
+          <textarea
+            value={newServerDescription}
+            onChange={(e) => setNewServerDescription(e.target.value.slice(0, 300))}
+            rows={3}
+            maxLength={300}
+            placeholder="¿De qué va? Aparece cuando alguien abre tu invitación."
+            className="w-full px-3 py-2.5 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/70 resize-none"
           />
         </label>
         <p className="mt-3 text-xs text-(--app-text)/55 leading-relaxed">
