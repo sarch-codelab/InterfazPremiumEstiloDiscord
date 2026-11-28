@@ -38,10 +38,10 @@ export function HomePage({
     const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0);
     const totalMessages = Object.values(messages).reduce((a, m) => a + m.length, 0);
     return [
-      { id: 'friends', label: 'Amigos en línea', value: String(onlineFriends), icon: Users, color: '#3BA55D' },
-      { id: 'servers', label: 'Servidores', value: String(servers.length), icon: Hash, color: '#5865F2' },
-      { id: 'unread', label: 'Sin leer', value: String(unreadTotal), icon: MessageSquare, color: '#F0B232' },
-      { id: 'messages', label: 'Mensajes', value: String(totalMessages), icon: Bell, color: '#ED4245' },
+      { id: 'friends', label: 'Amigos en línea', value: String(onlineFriends), icon: Users, color: '#A3F51E' },
+      { id: 'servers', label: 'Servidores', value: String(servers.length), icon: Hash, color: '#7C3AED' },
+      { id: 'unread', label: 'Sin leer', value: String(unreadTotal), icon: MessageSquare, color: '#F5B324' },
+      { id: 'messages', label: 'Mensajes', value: String(totalMessages), icon: Bell, color: '#F04452' },
     ];
   }, [users, servers.length, unread, messages]);
 
@@ -75,7 +75,7 @@ export function HomePage({
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
       <header className="h-12 px-4 flex items-center justify-between border-b border-white/10">
         <div className="flex items-center gap-2">
-          <span aria-hidden className="w-2 h-2 rounded-full bg-[#3BA55D]" />
+          <span aria-hidden className="w-2 h-2 rounded-full bg-[#A3F51E]" />
           <h1 className="font-bold text-(--app-text) text-sm">Inicio</h1>
         </div>
         <div className="flex items-center gap-1">
@@ -95,12 +95,15 @@ export function HomePage({
         <div className="max-w-5xl mx-auto px-4 md:px-8 py-8">
           {/* Hero */}
           <section className="relative overflow-hidden rounded-2xl bg-(--app-bg-2) border border-white/10 p-6 md:p-8 mb-6">
-            <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#5865F2]/20 blur-3xl" aria-hidden />
-            <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#3BA55D]/10 blur-3xl" aria-hidden />
+            <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#7C3AED]/20 blur-3xl perf-blur" aria-hidden />
+            <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#A3F51E]/10 blur-3xl perf-blur" aria-hidden />
             <div className="relative flex flex-col md:flex-row md:items-center gap-6">
               <Avatar initials={profileName.slice(0, 2).toUpperCase()} name={profileName} size={64} />
               <div className="flex-1">
-                <h2 className="font-bold text-2xl md:text-3xl text-(--app-text) mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#A3F51E] mb-1.5">
+                  Built for players.
+                </p>
+                <h2 className="font-display font-bold text-2xl md:text-3xl text-(--app-text) mb-2 tracking-tight">
                   Bienvenido de nuevo, {profileName}
                 </h2>
                 <p className="text-sm md:text-base text-(--app-text)/75 max-w-md mb-4">
@@ -113,7 +116,7 @@ export function HomePage({
                       const first = channels[0];
                       if (first) onOpenChannel(first.server.id, first.channelId);
                     }}
-                    className="px-5 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold text-sm rounded-lg transition-colors flex items-center gap-2"
+                    className="px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6B2ED6] text-white font-semibold text-sm rounded-lg transition-colors flex items-center gap-2"
                   >
                     Ir al primer canal
                     <ArrowRight className="w-4 h-4" aria-hidden />
@@ -159,7 +162,7 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenDm(dm.id)}
-                        className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-(--app-bg-3)/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2]"
+                        className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-(--app-bg-3)/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                       >
                         <Avatar initials={user.initials} name={user.name} size={34} status={user.status} />
                         <span className="flex-1 min-w-0">
@@ -175,7 +178,7 @@ export function HomePage({
                             {last ? formatRelative(last.createdAt) : ''}
                           </span>
                           {(unread[dm.id] ?? 0) > 0 && (
-                            <span className="min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+                            <span className="min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
                               {unread[dm.id]}
                             </span>
                           )}
@@ -198,7 +201,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={() => onOpenChannel(server.id, channelId)}
-                      className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-(--app-bg-3)/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2]"
+                      className="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left hover:bg-(--app-bg-3)/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                     >
                       <span
                         className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0"

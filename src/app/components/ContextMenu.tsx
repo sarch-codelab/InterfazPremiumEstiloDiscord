@@ -166,12 +166,12 @@ export function ContextMenu({
               item.onClick?.();
               onClose();
             }}
-            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-sm text-left transition-colors duration-100 focus-visible:outline-none focus-visible:bg-[#5865F2] focus-visible:text-white ${
+            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-sm text-left transition-colors duration-100 focus-visible:outline-none focus-visible:bg-[#7C3AED] focus-visible:text-white ${
               item.disabled
                 ? 'text-(--app-text)/30 pointer-events-none'
                 : item.danger
-                  ? 'text-[#ED4245] hover:bg-[#ED4245] hover:text-white'
-                  : 'text-(--app-text) hover:bg-[#5865F2] hover:text-white'
+                  ? 'text-[#F04452] hover:bg-[#F04452] hover:text-white'
+                  : 'text-(--app-text) hover:bg-[#7C3AED] hover:text-white'
             }`}
           >
             {item.icon && <item.icon className="w-4 h-4 flex-shrink-0" aria-hidden />}

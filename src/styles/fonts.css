@@ -1,1 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Tipografía: Space Grotesk para titulares (geométrica, contundente) e Inter
+   para texto corrido. El display=swap evita el bloqueo de render; el fallback
+   de sistema mantiene el layout si la red falla. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');

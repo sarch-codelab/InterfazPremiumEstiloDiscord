@@ -30,8 +30,8 @@ export function LinkWarning({
   return (
     <div className="mt-1.5">
       {dangerous.length > 0 && (
-        <div className="rounded-lg border border-[#ED4245]/40 bg-[#ED4245]/8 px-2.5 py-2">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#ED4245]">
+        <div className="rounded-lg border border-[#F04452]/40 bg-[#F04452]/8 px-2.5 py-2">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#F04452]">
             <ShieldAlert className="w-3.5 h-3.5" aria-hidden />
             Enlace potencialmente peligroso
           </p>
@@ -47,7 +47,7 @@ export function LinkWarning({
             <button
               type="button"
               onClick={() => setExpanded(dangerous[0])}
-              className="text-[11px] font-semibold text-[#ED4245] hover:underline"
+              className="text-[11px] font-semibold text-[#F04452] hover:underline"
             >
               Ver detalles
             </button>
@@ -58,7 +58,7 @@ export function LinkWarning({
 
       {safe.length > 0 && (
         <p className="flex items-center gap-1 text-[11px] text-(--app-text)/50 mt-1">
-          <ShieldCheck className="w-3 h-3 text-[#3BA55D]" aria-hidden />
+          <ShieldCheck className="w-3 h-3 text-[#A3F51E]" aria-hidden />
           {safe.length} enlace{safe.length > 1 ? 's' : ''} verificado{safe.length > 1 ? 's' : ''}: sin señales de riesgo
         </p>
       )}
@@ -73,8 +73,8 @@ export function LinkWarning({
             if (e.target === e.currentTarget) setExpanded(null);
           }}
         >
-          <div className="w-full max-w-sm rounded-xl bg-(--app-bg-2) border border-[#ED4245]/40 p-4">
-            <p className="flex items-center gap-2 font-bold text-sm text-[#ED4245] mb-2">
+          <div className="w-full max-w-sm rounded-xl bg-(--app-bg-2) border border-[#F04452]/40 p-4">
+            <p className="flex items-center gap-2 font-bold text-sm text-[#F04452] mb-2">
               <AlertTriangle className="w-4 h-4" aria-hidden />
               {expanded.verdict === 'blocked' ? 'Dominio bloqueado' : 'Señales de riesgo'}
             </p>
@@ -100,7 +100,7 @@ export function LinkWarning({
                   href={expanded.url}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#ED4245] text-white text-sm font-semibold hover:bg-[#d13a3d]"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F04452] text-white text-sm font-semibold hover:bg-[#D93A47]"
                 >
                   Abrir igual
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden />

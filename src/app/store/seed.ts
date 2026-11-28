@@ -26,15 +26,15 @@ export function createUsers(): Record<string, User> {
       handle: 'elsanchezok',
       initials: 'JD',
       status: 'online',
-      accent: '#EDEDED',
+      accent: '#F2F0F5',
     },
-    alex: { id: 'alex', name: 'AlexDev', handle: 'alexdev', initials: 'AD', status: 'online', accent: '#7289DA', role: 'admin' },
-    sara: { id: 'sara', name: 'SaraDesign', handle: 'saradesign', initials: 'SD', status: 'online', accent: '#EB459E' },
-    mike: { id: 'mike', name: 'MikeCode', handle: 'mikecode', initials: 'MC', status: 'idle', accent: '#FAA61A' },
-    emily: { id: 'emily', name: 'EmilyUI', handle: 'emilyui', initials: 'EU', status: 'online', accent: '#3BA55D' },
-    david: { id: 'david', name: 'DavidPM', handle: 'davidpm', initials: 'DP', status: 'online', accent: '#F04747' },
-    lisa: { id: 'lisa', name: 'LisaQA', handle: 'lisaqa', initials: 'LQ', status: 'offline', accent: '#5865F2' },
-    tom: { id: 'tom', name: 'TomOps', handle: 'tomops', initials: 'TO', status: 'offline', accent: '#747F8D' },
+    alex: { id: 'alex', name: 'AlexDev', handle: 'alexdev', initials: 'AD', status: 'online', accent: '#9D6BFF', role: 'admin' },
+    sara: { id: 'sara', name: 'SaraDesign', handle: 'saradesign', initials: 'SD', status: 'online', accent: '#9D6BFF' },
+    mike: { id: 'mike', name: 'MikeCode', handle: 'mikecode', initials: 'MC', status: 'idle', accent: '#F5B324' },
+    emily: { id: 'emily', name: 'EmilyUI', handle: 'emilyui', initials: 'EU', status: 'online', accent: '#A3F51E' },
+    david: { id: 'david', name: 'DavidPM', handle: 'davidpm', initials: 'DP', status: 'online', accent: '#F04452' },
+    lisa: { id: 'lisa', name: 'LisaQA', handle: 'lisaqa', initials: 'LQ', status: 'offline', accent: '#7C3AED' },
+    tom: { id: 'tom', name: 'TomOps', handle: 'tomops', initials: 'TO', status: 'offline', accent: '#6B6B78' },
   };
 }
 
@@ -49,7 +49,7 @@ export function createServers(): Server[] {
       id: 'srv-gaming',
       name: 'Gaming',
       icon: 'G',
-      accent: '#3BA55D',
+      accent: '#A3F51E',
       channels: buildChannels('gaming', [
         ['general', 'text'],
         ['lfg', 'text'],
@@ -62,7 +62,7 @@ export function createServers(): Server[] {
       id: 'srv-music',
       name: 'Music',
       icon: 'M',
-      accent: '#EB459E',
+      accent: '#9D6BFF',
       channels: buildChannels('music', [
         ['general', 'text'],
         ['recomendaciones', 'text'],
@@ -75,7 +75,7 @@ export function createServers(): Server[] {
       id: 'srv-design',
       name: 'Design',
       icon: 'D',
-      accent: '#F0B232',
+      accent: '#F5B324',
       channels: buildChannels('design', [
         ['general', 'text'],
         ['criticas', 'text'],
@@ -87,7 +87,7 @@ export function createServers(): Server[] {
       id: 'srv-code',
       name: 'Code',
       icon: 'C',
-      accent: '#5865F2',
+      accent: '#7C3AED',
       channels: buildChannels('code', [
         ['general', 'text'],
         ['random', 'text'],

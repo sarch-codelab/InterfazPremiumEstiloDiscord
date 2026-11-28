@@ -19,6 +19,7 @@ import { ContextMenu, useContextMenu, type ContextMenuItem } from './ContextMenu
 import { Modal } from './ui/Modal';
 import { IconButton } from './ui/IconButton';
 import userRowBg from '../../../img/user-row-bg.jpg';
+import { VoicePanel } from './voice/VoicePanel';
 
 interface ChannelSidebarProps {
   server: Server;
@@ -47,6 +48,8 @@ export function ChannelSidebar({
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Channel | null>(null);
   const [activeVoiceId, setActiveVoiceId] = useState<string | null>(null);
+  /** Canal de voz con sesión de audio abierta (panel flotante). */
+  const [voiceSession, setVoiceSession] = useState<Channel | null>(null);
 
   const menu = useContextMenu<Channel>();
 
@@ -180,24 +183,28 @@ export function ChannelSidebar({
               channel={channel}
               active={activeVoiceId === channel.id}
               muted={mutedChannels[channel.id]}
-              onClick={() => setActiveVoiceId(activeVoiceId === channel.id ? null : channel.id)}
+              onClick={() => {
+                const next = activeVoiceId === channel.id ? null : channel.id;
+                setActiveVoiceId(next);
+                setVoiceSession(next ? channel : null);
+              }}
               onContext={(e) => menu.open(e, channel)}
             />
           ))}
 
           {activeVoiceChannel && (
-            <div className="mt-2 rounded-lg border border-[#3BA55D]/30 bg-[#3BA55D]/10 p-2.5">
-              <p className="text-xs font-semibold text-[#3BA55D] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#3BA55D] animate-pulse" aria-hidden />
-                Conectado a {activeVoiceChannel.name}
-              </p>
-              <p className="text-[11px] text-(--app-text)/70 mt-1">
-                La voz en tiempo real necesita WebRTC y un servidor de señalización.
+            <div className="mt-2 rounded-lg border border-[#A3F51E]/30 bg-[#A3F51E]/10 p-2.5">
+              <p className="text-xs font-semibold text-[#A3F51E] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#A3F51E]" aria-hidden />
+                En voz: {activeVoiceChannel.name}
               </p>
               <button
                 type="button"
-                onClick={() => setActiveVoiceId(null)}
-                className="mt-2 w-full text-xs px-2 py-1.5 rounded-md bg-[#ED4245] text-white hover:bg-[#C0353B]"
+                onClick={() => {
+                  setActiveVoiceId(null);
+                  setVoiceSession(null);
+                }}
+                className="mt-2 w-full text-xs px-2 py-1.5 rounded-md bg-[#F04452] text-white font-semibold hover:bg-[#C0353B]"
               >
                 Desconectar
               </button>
@@ -206,11 +213,24 @@ export function ChannelSidebar({
         </ChannelGroup>
       </div>
 
+      {/* Sesión de voz real (flotante) */}
+      {voiceSession && (
+        <VoicePanel
+          roomId={`voice:${voiceSession.id}`}
+          roomName={voiceSession.name}
+          displayName="Tú"
+          onClose={() => {
+            setVoiceSession(null);
+            setActiveVoiceId(null);
+          }}
+        />
+      )}
+
       {/* Panel de usuario mini (móvil) */}
       <div className="md:hidden relative flex items-center gap-2 px-3 py-2 border-t border-white/10">
         <img src={userRowBg} alt="" aria-hidden className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" />
         <div className="relative">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center text-xs font-semibold text-white">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-xs font-semibold text-white">
             JD
           </div>
           <AvatarDecoration size={36} />
@@ -262,7 +282,7 @@ export function ChannelSidebar({
               type="button"
               onClick={submitCreate}
               disabled={!newName.trim()}
-              className="px-4 py-2 rounded-lg bg-[#5865F2] text-white text-sm font-medium hover:bg-[#4752C4] disabled:opacity-40"
+              className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-medium hover:bg-[#6B2ED6] disabled:opacity-40"
             >
               Crear canal
             </button>
@@ -272,7 +292,7 @@ export function ChannelSidebar({
         <label htmlFor="new-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
           Nombre del canal
         </label>
-        <div className="flex items-center gap-2 bg-(--app-bg-2) rounded-lg px-3 border border-white/10 focus-within:border-[#5865F2]/60">
+        <div className="flex items-center gap-2 bg-(--app-bg-2) rounded-lg px-3 border border-white/10 focus-within:border-[#7C3AED]/60">
           <Hash className="w-4 h-4 text-(--app-text)/50" aria-hidden />
           <input
             id="new-channel"
@@ -305,7 +325,7 @@ export function ChannelSidebar({
             <button
               type="button"
               onClick={submitRename}
-              className="px-4 py-2 rounded-lg bg-[#3BA55D] text-white text-sm font-medium hover:bg-[#2D8049]"
+              className="px-4 py-2 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916]"
             >
               Guardar
             </button>
@@ -320,7 +340,7 @@ export function ChannelSidebar({
           value={renameValue}
           onChange={(e) => setRenameValue(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submitRename()}
-          className="w-full px-3 py-2.5 bg-(--app-bg-2) rounded-lg border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#5865F2]/60"
+          className="w-full px-3 py-2.5 bg-(--app-bg-2) rounded-lg border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C3AED]/60"
         />
       </Modal>
 
@@ -341,7 +361,7 @@ export function ChannelSidebar({
             <button
               type="button"
               onClick={confirmDelete}
-              className="px-4 py-2 rounded-lg bg-[#ED4245] text-white text-sm font-medium hover:bg-[#C0353B]"
+              className="px-4 py-2 rounded-lg bg-[#F04452] text-white text-sm font-medium hover:bg-[#C0353B]"
             >
               Eliminar
             </button>
@@ -419,7 +439,7 @@ function ChannelButton({
       onClick={onClick}
       onContextMenu={onContext}
       aria-current={active ? 'page' : undefined}
-      className={`w-full min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md mb-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+      className={`w-full min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md mb-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
         active
           ? 'bg-(--app-bg-3) text-white'
           : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60 hover:text-(--app-text)'
@@ -431,7 +451,7 @@ function ChannelButton({
       </span>
       {muted && <VolumeX className="w-3.5 h-3.5 text-(--app-text)/40" aria-label="Silenciado" />}
       {unread > 0 && !active && (
-        <span className="min-w-4 h-4 px-1 rounded-full bg-[#ED4245] text-white text-[10px] font-bold flex items-center justify-center">
+        <span className="min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
           {unread}
           <span className="sr-only"> mensajes sin leer</span>
         </span>

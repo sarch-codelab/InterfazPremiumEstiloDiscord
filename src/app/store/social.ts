@@ -88,7 +88,7 @@ function seedPosts(): LfgPost[] {
       authorId: 'david',
       authorName: 'DavidPM',
       authorHandle: 'davidpm',
-      authorAccent: '#F04747',
+      authorAccent: '#F04452',
       game: 'valorant',
       region: 'latam',
       rank: 'Ascendente 1',
@@ -99,9 +99,9 @@ function seedPosts(): LfgPost[] {
       startsAt: inMinutes(45),
       createdAt: now - 12 * 60_000,
       members: [
-        { userId: 'david', name: 'DavidPM', handle: 'davidpm', accent: '#F04747' },
-        { userId: 'tom', name: 'TomOps', handle: 'tomops', accent: '#747F8D' },
-        { userId: 'mike', name: 'MikeCode', handle: 'mikecode', accent: '#FAA61A' },
+        { userId: 'david', name: 'DavidPM', handle: 'davidpm', accent: '#F04452' },
+        { userId: 'tom', name: 'TomOps', handle: 'tomops', accent: '#6B6B78' },
+        { userId: 'mike', name: 'MikeCode', handle: 'mikecode', accent: '#F5B324' },
       ],
       status: 'open',
     },
@@ -110,7 +110,7 @@ function seedPosts(): LfgPost[] {
       authorId: 'sara',
       authorName: 'SaraDesign',
       authorHandle: 'saradesign',
-      authorAccent: '#EB459E',
+      authorAccent: '#9D6BFF',
       game: 'cs2',
       region: 'latam',
       rank: 'Faceit 6',
@@ -121,10 +121,10 @@ function seedPosts(): LfgPost[] {
       startsAt: inMinutes(15),
       createdAt: now - 4 * 60_000,
       members: [
-        { userId: 'sara', name: 'SaraDesign', handle: 'saradesign', accent: '#EB459E' },
-        { userId: 'alex', name: 'AlexDev', handle: 'alexdev', accent: '#7289DA' },
-        { userId: 'emily', name: 'EmilyUI', handle: 'emilyui', accent: '#3BA55D' },
-        { userId: 'lisa', name: 'LisaQA', handle: 'lisaqa', accent: '#5865F2' },
+        { userId: 'sara', name: 'SaraDesign', handle: 'saradesign', accent: '#9D6BFF' },
+        { userId: 'alex', name: 'AlexDev', handle: 'alexdev', accent: '#9D6BFF' },
+        { userId: 'emily', name: 'EmilyUI', handle: 'emilyui', accent: '#A3F51E' },
+        { userId: 'lisa', name: 'LisaQA', handle: 'lisaqa', accent: '#7C3AED' },
       ],
       status: 'open',
     },
@@ -133,7 +133,7 @@ function seedPosts(): LfgPost[] {
       authorId: 'emily',
       authorName: 'EmilyUI',
       authorHandle: 'emilyui',
-      authorAccent: '#3BA55D',
+      authorAccent: '#A3F51E',
       game: 'freefire',
       region: 'latam',
       rank: 'Heroico',
@@ -144,10 +144,10 @@ function seedPosts(): LfgPost[] {
       startsAt: inMinutes(120),
       createdAt: now - 40 * 60_000,
       members: [
-        { userId: 'emily', name: 'EmilyUI', handle: 'emilyui', accent: '#3BA55D' },
-        { userId: 'sara', name: 'SaraDesign', handle: 'saradesign', accent: '#EB459E' },
-        { userId: 'mike', name: 'MikeCode', handle: 'mikecode', accent: '#FAA61A' },
-        { userId: 'tom', name: 'TomOps', handle: 'tomops', accent: '#747F8D' },
+        { userId: 'emily', name: 'EmilyUI', handle: 'emilyui', accent: '#A3F51E' },
+        { userId: 'sara', name: 'SaraDesign', handle: 'saradesign', accent: '#9D6BFF' },
+        { userId: 'mike', name: 'MikeCode', handle: 'mikecode', accent: '#F5B324' },
+        { userId: 'tom', name: 'TomOps', handle: 'tomops', accent: '#6B6B78' },
       ],
       status: 'full',
     },
@@ -156,14 +156,14 @@ function seedPosts(): LfgPost[] {
 
 function seedTeams(): Team[] {
   return [
-    { id: 't-1', name: 'Aurora Esports', seed: 1, players: ['DavidPM', 'TomOps', 'MikeCode', 'AlexDev', 'EmilyUI'], accent: '#7C5CFF' },
-    { id: 't-2', name: 'Nocturnos', seed: 2, players: ['SaraDesign', 'LisaQA', 'Neo', 'Kira', 'Zed'], accent: '#EB459E' },
-    { id: 't-3', name: 'Vórtex', seed: 3, players: ['Ryu', 'Mika', 'Sol', 'Ivy', 'Gael'], accent: '#F0B232' },
-    { id: 't-4', name: 'Cobalto', seed: 4, players: ['Ana', 'Bruno', 'Caro', 'Dani', 'Eli'], accent: '#0AC8B9' },
+    { id: 't-1', name: 'Aurora Esports', seed: 1, players: ['DavidPM', 'TomOps', 'MikeCode', 'AlexDev', 'EmilyUI'], accent: '#7C3AED' },
+    { id: 't-2', name: 'Nocturnos', seed: 2, players: ['SaraDesign', 'LisaQA', 'Neo', 'Kira', 'Zed'], accent: '#9D6BFF' },
+    { id: 't-3', name: 'Vórtex', seed: 3, players: ['Ryu', 'Mika', 'Sol', 'Ivy', 'Gael'], accent: '#F5B324' },
+    { id: 't-4', name: 'Cobalto', seed: 4, players: ['Ana', 'Bruno', 'Caro', 'Dani', 'Eli'], accent: '#A3F51E' },
     { id: 't-5', name: 'Fénix', seed: 5, players: ['Fer', 'Gaby', 'Hugo', 'Iris', 'Javi'], accent: '#FF4655' },
-    { id: 't-6', name: 'Titanes', seed: 6, players: ['Kai', 'Luna', 'Mauro', 'Nico', 'Omar'], accent: '#3BA55D' },
-    { id: 't-7', name: 'Relámpago', seed: 7, players: ['Pau', 'Quique', 'Rafa', 'Sofi', 'Tavo'], accent: '#FAA61A' },
-    { id: 't-8', name: 'Abismo', seed: 8, players: ['Uli', 'Val', 'Willy', 'Xime', 'Yago'], accent: '#7289DA' },
+    { id: 't-6', name: 'Titanes', seed: 6, players: ['Kai', 'Luna', 'Mauro', 'Nico', 'Omar'], accent: '#A3F51E' },
+    { id: 't-7', name: 'Relámpago', seed: 7, players: ['Pau', 'Quique', 'Rafa', 'Sofi', 'Tavo'], accent: '#F5B324' },
+    { id: 't-8', name: 'Abismo', seed: 8, players: ['Uli', 'Val', 'Willy', 'Xime', 'Yago'], accent: '#9D6BFF' },
   ];
 }
 
@@ -469,7 +469,7 @@ export const socialActions = {
     if (tournament.teams.some((t) => normalize(t.name) === normalize(clean))) {
       return { ok: false, error: 'Ya existe un equipo con ese nombre' };
     }
-    const accents = ['#7C5CFF', '#EB459E', '#F0B232', '#0AC8B9', '#FF4655', '#3BA55D', '#FAA61A', '#7289DA'];
+    const accents = ['#7C3AED', '#9D6BFF', '#F5B324', '#A3F51E', '#FF4655', '#A3F51E', '#F5B324', '#9D6BFF'];
     const team: Team = {
       id: `team-${Date.now()}`,
       name: clean,

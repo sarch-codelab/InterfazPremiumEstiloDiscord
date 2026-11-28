@@ -44,10 +44,10 @@ export function SafetyView() {
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
       <header className="h-12 px-4 flex items-center justify-between border-b border-white/10 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Shield className="w-5 h-5 text-[#3BA55D]" aria-hidden />
-          <h1 className="font-bold text-(--app-text) text-sm md:text-base">Seguridad</h1>
+          <Shield className="w-5 h-5 text-[#A3F51E]" aria-hidden />
+          <h1 className="font-display font-bold text-(--app-text) text-sm md:text-base tracking-tight">Seguridad</h1>
         </div>
-        <span className="px-2 py-1 rounded-md bg-[#3BA55D]/15 text-[#3BA55D] text-[10px] font-bold">
+        <span className="px-2 py-1 rounded-md bg-[#A3F51E]/15 text-[#A3F51E] text-[10px] font-bold">
           {activeProtections}/5 activas
         </span>
       </header>
@@ -55,9 +55,9 @@ export function SafetyView() {
       <div className="flex-1 overflow-y-auto scrollbar-thin">
         <div className="max-w-2xl mx-auto px-3 md:px-6 py-4 space-y-4">
           {/* Modo menor */}
-          <section className="rounded-xl bg-gradient-to-br from-[#3BA55D]/10 to-transparent border border-[#3BA55D]/25 p-4">
+          <section className="rounded-xl bg-gradient-to-br from-[#A3F51E]/10 to-transparent border border-[#A3F51E]/25 p-4">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="w-5 h-5 text-[#3BA55D] flex-shrink-0 mt-0.5" aria-hidden />
+              <ShieldCheck className="w-5 h-5 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
               <div className="flex-1">
                 <h2 className="font-bold text-sm text-(--app-text) mb-1">Cuenta protegida</h2>
                 <p className="text-xs text-(--app-text)/70 leading-relaxed mb-3">
@@ -71,7 +71,7 @@ export function SafetyView() {
                     type="checkbox"
                     checked={safety.minor}
                     onChange={(e) => socialActions.setMinor(e.target.checked)}
-                    className="w-5 h-5 accent-[#3BA55D]"
+                    className="w-5 h-5 accent-[#A3F51E]"
                   />
                 </label>
               </div>
@@ -97,7 +97,7 @@ export function SafetyView() {
                   onClick={() => socialActions.setDmPolicy(policy)}
                   className={`px-2 py-2.5 rounded-lg text-xs font-semibold border transition-colors ${
                     safety.dmPolicy === policy
-                      ? 'bg-[#3BA55D]/20 border-[#3BA55D]/50 text-[#3BA55D]'
+                      ? 'bg-[#A3F51E]/20 border-[#A3F51E]/50 text-[#A3F51E]'
                       : 'bg-(--app-bg-1) border-white/10 text-(--app-text)/65 hover:text-(--app-text)'
                   }`}
                 >
@@ -135,7 +135,7 @@ export function SafetyView() {
           {/* Dominios bloqueados */}
           <section className="rounded-xl bg-(--app-bg-2) border border-white/10 p-4">
             <div className="flex items-center gap-2 mb-1">
-              <AlertTriangle className="w-4 h-4 text-[#F0B232]" aria-hidden />
+              <AlertTriangle className="w-4 h-4 text-[#F5B324]" aria-hidden />
               <h2 className="font-bold text-sm text-(--app-text)">Dominios bloqueados</h2>
               <span className="ml-auto text-[10px] text-(--app-text)/50">{blockedCount}</span>
             </div>
@@ -154,7 +154,7 @@ export function SafetyView() {
                 }}
                 placeholder="dominio-sospechoso.com"
                 aria-label="Dominio a bloquear"
-                className="flex-1 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C5CFF]/60"
+                className="flex-1 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#7C3AED]/60"
               />
               <button
                 type="button"
@@ -170,7 +170,7 @@ export function SafetyView() {
             </div>
             <ul className="flex flex-wrap gap-1.5">
               {social.blockedDomains.slice(0, 12).map((d) => (
-                <li key={d} className="px-2 py-1 rounded-md bg-[#ED4245]/10 text-[10px] text-[#ED4245] font-mono">
+                <li key={d} className="px-2 py-1 rounded-md bg-[#F04452]/10 text-[10px] text-[#F04452] font-mono">
                   {d}
                 </li>
               ))}
@@ -180,7 +180,7 @@ export function SafetyView() {
           {/* Reportes */}
           <section className="rounded-xl bg-(--app-bg-2) border border-white/10 p-4">
             <div className="flex items-center gap-2 mb-1">
-              <Flag className="w-4 h-4 text-[#ED4245]" aria-hidden />
+              <Flag className="w-4 h-4 text-[#F04452]" aria-hidden />
               <h2 className="font-bold text-sm text-(--app-text)">Reportes</h2>
             </div>
             <p className="text-xs text-(--app-text)/60 mb-3">
@@ -190,7 +190,7 @@ export function SafetyView() {
             <button
               type="button"
               onClick={() => setReportOpen((v) => !v)}
-              className="w-full px-3 py-2 rounded-lg bg-[#ED4245]/10 text-[#ED4245] text-xs font-semibold hover:bg-[#ED4245]/20 transition-colors"
+              className="w-full px-3 py-2 rounded-lg bg-[#F04452]/10 text-[#F04452] text-xs font-semibold hover:bg-[#F04452]/20 transition-colors"
             >
               {reportOpen ? 'Cancelar reporte' : 'Hacer un reporte'}
             </button>
@@ -201,7 +201,7 @@ export function SafetyView() {
               <ul className="mt-3 space-y-1.5">
                 {social.reports.map((r) => (
                   <li key={r.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-(--app-bg-1)">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#3BA55D] flex-shrink-0" aria-hidden />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#A3F51E] flex-shrink-0" aria-hidden />
                     <span className="text-xs text-(--app-text) truncate flex-1">{r.targetName}</span>
                     <span className="text-[10px] text-(--app-text)/50">{REPORT_REASON_LABEL[r.reason]}</span>
                   </li>
@@ -245,7 +245,7 @@ function ToggleRow({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="w-5 h-5 accent-[#3BA55D] flex-shrink-0 mt-0.5"
+        className="w-5 h-5 accent-[#A3F51E] flex-shrink-0 mt-0.5"
       />
     </label>
   );
@@ -271,13 +271,13 @@ function ReportForm({ onDone }: { onDone: () => void }) {
         onChange={(e) => setTarget(e.target.value)}
         placeholder="Nombre del usuario o mensaje"
         aria-label="Usuario reportado"
-        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#ED4245]/60"
+        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#F04452]/60"
       />
       <select
         value={reason}
         onChange={(e) => setReason(e.target.value as ReportReason)}
         aria-label="Motivo"
-        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) focus:outline-none focus:border-[#ED4245]/60"
+        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) focus:outline-none focus:border-[#F04452]/60"
       >
         {(Object.keys(REPORT_REASON_LABEL) as ReportReason[]).map((r) => (
           <option key={r} value={r}>
@@ -291,13 +291,13 @@ function ReportForm({ onDone }: { onDone: () => void }) {
         rows={2}
         placeholder="Qué pasó (opcional)"
         aria-label="Detalles"
-        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#ED4245]/60 resize-none"
+        className="w-full px-2.5 py-2 rounded-md bg-(--app-bg-2) border border-white/10 text-xs text-(--app-text) placeholder:text-(--app-text)/40 focus:outline-none focus:border-[#F04452]/60 resize-none"
       />
       <button
         type="button"
         onClick={submit}
         disabled={!target.trim()}
-        className="w-full px-3 py-2 rounded-md bg-[#ED4245] text-white text-xs font-semibold hover:bg-[#d13a3d] disabled:opacity-40 disabled:pointer-events-none"
+        className="w-full px-3 py-2 rounded-md bg-[#F04452] text-white text-xs font-semibold hover:bg-[#D93A47] disabled:opacity-40 disabled:pointer-events-none"
       >
         Enviar reporte
       </button>

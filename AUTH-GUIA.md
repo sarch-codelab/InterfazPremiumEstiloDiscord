@@ -1,7 +1,7 @@
 # Autenticación: guía paso a paso
 
-Respuesta corta a tu pregunta: **no necesitas Google Cloud**. Y **no uses el portal de
-InfiniHon** para esto todavía. Te explico por qué y qué hacer en su lugar.
+Respuesta corta: **no necesitas Google Cloud**, y el proyecto de Supabase de InfiniHon
+**no se toca**. RYVAK va con su propia base. Abajo está el paso a paso.
 
 ---
 
@@ -20,23 +20,44 @@ de más para la etapa en la que estás.
 | **Email + contraseña** | 0 config | Ya funciona. Sirve para probar hoy |
 | **Enlace mágico** | 0 config | Cero contraseñas, ideal para gamers |
 | **Google** | Client ID en Google Cloud (10 min) | Cuando quieras conversión real |
-| **Discord** | Client ID en Discord Dev Portal | **La más inteligente**: tu competencia pone el botón y tú le quitas el usuario |
+| **Discord** | Client ID en Discord Dev Portal | **La prioritaria en RYVAK** ✅ |
 
-> **Discord como proveedor de login es una jugada fuerte**: la persona ya tiene cuenta ahí, ve
-> el botón, entra en un clic. No tienes que convencerla de crear otra contraseña; ya está dentro
-> de tu producto.
+### Por qué Discord va primero en RYVAK
 
-## 2. Por qué no reutilizar InfiniHon
+La persona ya tiene cuenta ahí, ve el botón, entra en un clic. No hay que convencerla de crear
+otra contraseña. El logo de Discord se respeta en su azul de marca: es un **proveedor**, no una
+acción del producto.
 
-`infinihon.vercel.app` es un portal distinto, con su propio proyecto de Supabase, enlazado a
-`portal-pilot.vercel.app` como origen permitido. Si lo apuntas a esta app:
+El flujo es exactamente el que ya conoce:
 
-- Los usuarios del chat caerían en el mismo sistema de autenticación que tu ERP.
-- Habría que añadir un origen más a la lista de redirects del portal de la empresa.
-- Un fallo de auth en la demo afectaría al acceso corporativo.
+1. Toca **Continuar con Discord**.
+2. Autoriza en Discord (una pantalla, dos clics).
+3. Vuelve a RYVAK ya con sesión.
 
-**Recomendación:** proyecto de Supabase propio y separado (`nexo-gaming`). Cuesta $0 y aísla
-el riesgo. Cuando el producto tenga usuarios reales, se decide si se unifica la marca.
+### Configurar Discord (10 minutos)
+
+1. [discord.com/developers/applications](https://discord.com/developers/applications) → *New Application*
+2. **OAuth2** → copia *Client ID* y *Client Secret*
+3. En *Redirects*, añade: `https://<tu-proyecto>.supabase.co/auth/v1/callback`
+4. En Supabase → Authentication → Providers → **Discord**: pega ID y Secret
+5. Activa los scopes `identify` y `email`
+
+> El secreto de Discord **solo** vive en Supabase. Nunca en el frontend ni en el repo.
+
+## 2. Por qué RYVAK usa un Supabase propio
+
+`infinihon.vercel.app` tiene su propio proyecto de Supabase (distinto del de Portal Pilot).
+Compartirlo con RYVAK traería tres problemas:
+
+- **Mezcla de identidades**: los jugadores de RYVAK y el personal de InfiniHon acabarían en el
+  mismo `auth.users`. Un usuario del chat podría intentar entrar al portal corporativo.
+- **Redirects compartidos**: habría que meter los dominios de RYVAK en la lista de URLs
+  permitidas de InfiniHon, abriendo superficie de ataque.
+- **Un fallo de RYVAK rompería InfiniHon**: si algo se desconfigura en la demo, se cae el
+  acceso de la empresa.
+
+**Decisión:** proyecto `ryvak` independiente. Cuesta $0 y aísla el riesgo por completo. Si
+mañana RYVAK necesita SSO corporativo, se habla entonces.
 
 ## 3. Configuración mínima (5 minutos)
 

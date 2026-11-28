@@ -17,9 +17,9 @@ const statusLabels: Record<UserStatus, string> = {
 };
 
 const statusColors: Record<UserStatus, string> = {
-  online: '#3BA55D',
-  idle: '#F0B232',
-  offline: '#747F8D',
+  online: '#A3F51E',
+  idle: '#F5B324',
+  offline: '#6B6B78',
 };
 
 export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
@@ -51,8 +51,8 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
           <div className="bg-(--app-bg-2)/80 rounded-xl p-4 border border-white/5 mb-4">
             <div className="flex items-center gap-2 mb-1">
               <h3 className="font-bold text-xl text-(--app-text)">{user.name}</h3>
-              {user.role === 'owner' && <Crown className="w-4 h-4 text-[#F0B232]" aria-label="Propietario" />}
-              {user.role === 'admin' && <Shield className="w-4 h-4 text-[#5865F2]" aria-label="Administrador" />}
+              {user.role === 'owner' && <Crown className="w-4 h-4 text-[#F5B324]" aria-label="Propietario" />}
+              {user.role === 'admin' && <Shield className="w-4 h-4 text-[#9D6BFF]" aria-label="Administrador" />}
             </div>
             <p className="text-sm text-(--app-text)/60 mb-3">@{user.handle}</p>
 
@@ -68,10 +68,10 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
             </div>
 
             {user.role && user.role !== 'member' && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#5865F2]/20 border border-[#5865F2]/30 rounded-lg">
-                {user.role === 'owner' && <Crown className="w-3.5 h-3.5 text-[#F0B232]" aria-hidden />}
-                {user.role === 'admin' && <Shield className="w-3.5 h-3.5 text-[#5865F2]" aria-hidden />}
-                <span className="text-xs font-semibold text-[#5865F2] uppercase">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#7C3AED]/20 border border-[#7C3AED]/30 rounded-lg">
+                {user.role === 'owner' && <Crown className="w-3.5 h-3.5 text-[#F5B324]" aria-hidden />}
+                {user.role === 'admin' && <Shield className="w-3.5 h-3.5 text-[#9D6BFF]" aria-hidden />}
+                <span className="text-xs font-semibold text-[#9D6BFF] uppercase">
                   {user.role === 'owner' ? 'Propietario' : 'Administrador'}
                 </span>
               </div>
@@ -102,7 +102,7 @@ export function UserProfileCard({ user, onSendMessage }: UserProfileCardProps) {
               type="button"
               onClick={onSendMessage}
               disabled={!onSendMessage}
-              className="flex-1 px-4 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] disabled:opacity-40 disabled:pointer-events-none text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+              className="flex-1 px-4 py-2.5 bg-[#7C3AED] hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
             >
               <MessageCircle className="w-4 h-4" aria-hidden />
               Mensaje

@@ -146,7 +146,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                   type="button"
                   onClick={() => setCategory(idx)}
                   aria-current={category === idx ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                     category === idx
                       ? 'bg-(--app-bg-3) text-white font-medium'
                       : 'text-(--app-text)/70 hover:bg-(--app-bg-3)/60 hover:text-(--app-text)'
@@ -187,7 +187,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
 
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-thin">
             {error && (
-              <div role="alert" className="mb-4 px-3 py-2 rounded-lg bg-[#ED4245]/15 border border-[#ED4245]/40 text-sm text-[#ff8a8d]">
+              <div role="alert" className="mb-4 px-3 py-2 rounded-lg bg-[#F04452]/15 border border-[#F04452]/40 text-sm text-[#ff8a8d]">
                 {error}
               </div>
             )}
@@ -199,7 +199,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                     {state.profile.banner ? (
                       <img src={state.profile.banner} alt="Tu banner" className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-r from-[#5865F2] via-[#3BA55D] to-[#F0B232] opacity-60" aria-hidden />
+                      <div className="w-full h-full bg-gradient-to-r from-[#7C3AED] via-[#A3F51E] to-[#F5B324] opacity-60" aria-hidden />
                     )}
                     <div className="absolute bottom-2 right-2 flex gap-2">
                       <label className="px-3 py-1.5 bg-black/70 hover:bg-black/90 text-white text-xs font-medium rounded-md cursor-pointer transition-colors flex items-center gap-1.5">
@@ -231,7 +231,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                   <div className="p-4">
                     <div className="flex items-end gap-4 -mt-14 mb-4">
                       <div className="relative">
-                        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-(--app-bg-2) bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center text-2xl font-bold text-white">
+                        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-(--app-bg-2) bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-2xl font-bold text-white">
                           {state.profile.avatar ? (
                             <img src={state.profile.avatar} alt="Tu avatar" className="w-full h-full object-cover" />
                           ) : (
@@ -273,7 +273,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                           id="settings-name"
                           value={nameDraft}
                           onChange={(e) => setNameDraft(e.target.value)}
-                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#5865F2]/60"
+                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#7C3AED]/60"
                         />
                       </div>
                       <div>
@@ -284,7 +284,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                           id="settings-handle"
                           value={handleDraft}
                           onChange={(e) => setHandleDraft(e.target.value)}
-                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#5865F2]/60"
+                          className="w-full px-3 py-2 bg-(--app-bg-1) text-(--app-text) text-sm rounded-lg border border-white/10 focus:outline-none focus:border-[#7C3AED]/60"
                         />
                       </div>
                     </div>
@@ -305,7 +305,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                   <button
                     type="button"
                     onClick={saveProfile}
-                    className="px-4 py-2 rounded-lg bg-[#3BA55D] text-white text-sm font-semibold hover:bg-[#2D8049] flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-lg bg-[#A3F51E] text-[#0A0A0B] text-sm font-bold hover:bg-[#8FD916] flex items-center gap-1.5"
                   >
                     {savedFlash ? <Check className="w-4 h-4" aria-hidden /> : null}
                     {savedFlash ? 'Guardado' : 'Guardar cambios'}
@@ -333,10 +333,10 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                           type="button"
                           onClick={() => actions.setTheme(option.id)}
                           aria-pressed={selected}
-                          className={`relative text-left rounded-xl border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                          className={`relative text-left rounded-xl border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                             selected
-                              ? 'border-[#5865F2] bg-(--app-bg-3)'
-                              : 'border-white/10 hover:border-[#5865F2]/50'
+                              ? 'border-[#7C3AED] bg-(--app-bg-3)'
+                              : 'border-white/10 hover:border-[#7C3AED]/50'
                           }`}
                         >
                           <div className="flex gap-1.5 mb-2">
@@ -347,7 +347,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                           <span className="block text-sm font-semibold text-(--app-text)">{option.name}</span>
                           <span className="block text-xs text-(--app-text)/60">{option.description}</span>
                           {selected && (
-                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#5865F2] flex items-center justify-center">
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#7C3AED] flex items-center justify-center">
                               <Check className="w-3 h-3 text-white" aria-hidden />
                             </span>
                           )}
@@ -371,7 +371,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                         onClose();
                       }
                     }}
-                    className="px-3 py-2 rounded-lg bg-[#ED4245]/15 border border-[#ED4245]/40 text-[#ff8a8d] text-sm hover:bg-[#ED4245]/25 flex items-center gap-2"
+                    className="px-3 py-2 rounded-lg bg-[#F04452]/15 border border-[#F04452]/40 text-[#ff8a8d] text-sm hover:bg-[#F04452]/25 flex items-center gap-2"
                   >
                     <RotateCcw className="w-4 h-4" aria-hidden /> Restablecer demo
                   </button>
@@ -433,7 +433,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                           void signOut();
                           onClose();
                         }}
-                        className="px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-[#ED4245]/15 hover:text-[#ED4245] transition-colors"
+                        className="px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-[#F04452]/15 hover:text-[#F04452] transition-colors"
                       >
                         Cerrar sesión
                       </button>
@@ -448,7 +448,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                       <button
                         type="button"
                         onClick={() => onOpenAuth?.()}
-                        className="px-3 py-2 rounded-lg bg-[#7C5CFF] text-white text-sm font-semibold hover:bg-[#6b4de0] transition-colors"
+                        className="px-3 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6] transition-colors"
                       >
                         {isBackendConfigured() ? 'Iniciar sesión' : 'Ver opciones de cuenta'}
                       </button>
@@ -461,7 +461,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                   <div className="flex items-center gap-2 mb-2">
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        isBackendConfigured() ? 'bg-[#3BA55D]' : 'bg-[#F0B232]'
+                        isBackendConfigured() ? 'bg-[#A3F51E]' : 'bg-[#F5B324]'
                       }`}
                       aria-hidden
                     />

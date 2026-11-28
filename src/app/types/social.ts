@@ -20,7 +20,7 @@ export const GAMES: GameInfo[] = [
   { id: 'cs2', name: 'Counter-Strike 2', short: 'CS2', accent: '#F5A623', teamSize: 5 },
   { id: 'freefire', name: 'Free Fire', short: 'FF', accent: '#FF7A00', teamSize: 4 },
   { id: 'fortnite', name: 'Fortnite', short: 'FN', accent: '#8B5CF6', teamSize: 4 },
-  { id: 'lol', name: 'League of Legends', short: 'LoL', accent: '#0AC8B9', teamSize: 5 },
+  { id: 'lol', name: 'League of Legends', short: 'LoL', accent: '#A3F51E', teamSize: 5 },
   { id: 'rocket', name: 'Rocket League', short: 'RL', accent: '#2E7CF6', teamSize: 3 },
   { id: 'minecraft', name: 'Minecraft', short: 'MC', accent: '#4CAF50', teamSize: 4 },
 ];
@@ -33,7 +33,7 @@ export const REGION_LABEL: Record<Region, string> = {
 };
 
 export function gameInfo(id: string): GameInfo {
-  return GAMES.find((g) => g.id === id) ?? { id: 'valorant', name: id, short: '?', accent: '#7C5CFF', teamSize: 5 };
+  return GAMES.find((g) => g.id === id) ?? { id: 'valorant', name: id, short: '?', accent: '#7C3AED', teamSize: 5 };
 }
 
 /* -------------------------------------------------------------------------- */

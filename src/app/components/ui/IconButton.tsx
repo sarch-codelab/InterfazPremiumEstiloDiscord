@@ -11,9 +11,9 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const tones: Record<NonNullable<IconButtonProps['tone']>, string> = {
   default: 'text-(--app-text)/60 hover:text-(--app-text)',
-  danger: 'text-[#ED4245] hover:text-[#ff6b6e]',
-  success: 'text-[#3BA55D] hover:text-[#4ade80]',
-  brand: 'text-[#5865F2] hover:text-[#7289DA]',
+  danger: 'text-[#F04452] hover:text-[#ff6b6e]',
+  success: 'text-[#A3F51E] hover:text-[#4ade80]',
+  brand: 'text-[#9D6BFF] hover:text-[#B794FF]',
 };
 
 /** Botón de icono con área táctil cómoda y nombre accesible. */
@@ -32,9 +32,9 @@ export function IconButton({
       aria-label={label}
       title={label}
       aria-pressed={active || undefined}
-      className={`inline-flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] focus-visible:ring-offset-1 focus-visible:ring-offset-(--app-bg-1) hover:bg-(--app-bg-3)/60 disabled:opacity-40 disabled:pointer-events-none ${
+      className={`inline-flex items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-1 focus-visible:ring-offset-(--app-bg-1) hover:bg-(--app-bg-3)/60 disabled:opacity-40 disabled:pointer-events-none ${
         size === 'sm' ? 'h-7 w-7' : 'h-9 w-9'
-      } ${active ? 'text-[#5865F2]' : tones[tone]} ${className}`}
+      } ${active ? 'text-[#9D6BFF]' : tones[tone]} ${className}`}
       {...rest}
     >
       {children}

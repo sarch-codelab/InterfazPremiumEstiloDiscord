@@ -12,9 +12,9 @@ interface AvatarProps {
 }
 
 const statusColors = {
-  online: '#3BA55D',
-  idle: '#F0B232',
-  offline: '#747F8D',
+  online: '#A3F51E',
+  idle: '#F5B324',
+  offline: '#6B6B78',
 } as const;
 
 const statusLabel = {
@@ -42,7 +42,7 @@ export function Avatar({
   return (
     <div className={`relative flex-shrink-0 ${className}`} style={{ width: size, height: size }}>
       <div
-        className="w-full h-full rounded-full bg-gradient-to-br from-[#5865F2] to-[#3BA55D] flex items-center justify-center font-semibold text-white overflow-hidden select-none"
+        className="w-full h-full rounded-full bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center font-semibold text-white overflow-hidden select-none"
         style={{ fontSize: Math.max(10, Math.round(size * 0.36)) }}
       >
         {image ? (

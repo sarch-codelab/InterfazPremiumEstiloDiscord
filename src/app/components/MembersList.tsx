@@ -52,7 +52,7 @@ export function MembersList({ users, onClose }: MembersListProps) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar"
-            className="w-full pl-8 pr-2 py-1.5 bg-(--app-bg-1)/70 text-(--app-text) text-xs rounded-md border border-white/10 focus:outline-none focus:border-[#5865F2]/60 placeholder:text-(--app-text)/50"
+            className="w-full pl-8 pr-2 py-1.5 bg-(--app-bg-1)/70 text-(--app-text) text-xs rounded-md border border-white/10 focus:outline-none focus:border-[#7C3AED]/60 placeholder:text-(--app-text)/50"
           />
         </div>
       </div>
@@ -84,7 +84,7 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                 <button
                   type="button"
                   aria-label={`Ver el perfil de ${member.name}`}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-(--app-bg-3)/60 data-[state=open]:bg-(--app-bg-3) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5865F2] ${
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-(--app-bg-3)/60 data-[state=open]:bg-(--app-bg-3) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                     dim ? 'opacity-60' : ''
                   }`}
                 >
@@ -102,10 +102,10 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                       )}
                     </span>
                     {member.role === 'owner' && (
-                      <Crown className="w-3.5 h-3.5 text-[#F0B232] flex-shrink-0" aria-label="Propietario" />
+                      <Crown className="w-3.5 h-3.5 text-[#F5B324] flex-shrink-0" aria-label="Propietario" />
                     )}
                     {member.role === 'admin' && (
-                      <Shield className="w-3.5 h-3.5 text-[#5865F2] flex-shrink-0" aria-label="Administrador" />
+                      <Shield className="w-3.5 h-3.5 text-[#9D6BFF] flex-shrink-0" aria-label="Administrador" />
                     )}
                   </span>
                 </button>

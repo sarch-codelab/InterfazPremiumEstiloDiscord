@@ -241,7 +241,7 @@ export default function App() {
     }
 
     if (section === 'lfg') {
-      return <LfgView me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C5CFF' }} />;
+      return <LfgView me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C3AED' }} />;
     }
 
     if (section === 'tournaments') {
@@ -270,7 +270,7 @@ export default function App() {
           <button
             type="button"
             onClick={goHome}
-            className="px-4 py-2 rounded-lg bg-[#5865F2] text-white text-sm font-medium hover:bg-[#4752C4]"
+            className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-medium hover:bg-[#6B2ED6]"
           >
             Volver al inicio
           </button>
@@ -298,7 +298,7 @@ export default function App() {
     <div className="size-full flex flex-col bg-(--app-bg-1) font-['Inter',sans-serif] overflow-hidden text-(--app-text)">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:bg-[#5865F2] focus:text-white focus:rounded-md"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:bg-[#7C3AED] focus:text-white focus:rounded-md"
       >
         Saltar al contenido
       </a>
@@ -360,12 +360,12 @@ export default function App() {
                   if (e.key === 'ArrowLeft') setSidebarWidth((w) => Math.max(SIDEBAR_MIN, w - 16));
                   if (e.key === 'ArrowRight') setSidebarWidth((w) => Math.min(SIDEBAR_MAX, w + 16));
                 }}
-                className={`w-1.5 h-full cursor-col-resize flex-shrink-0 group/rz focus-visible:outline-none focus-visible:bg-[#5865F2]/40 ${
-                  dragging ? 'bg-[#5865F2]/60' : ''
+                className={`w-1.5 h-full cursor-col-resize flex-shrink-0 group/rz focus-visible:outline-none focus-visible:bg-[#7C3AED]/40 ${
+                  dragging ? 'bg-[#7C3AED]/60' : ''
                 }`}
                 style={{ touchAction: 'none' }}
               >
-                <div className="w-[3px] h-full mx-auto bg-transparent group-hover/rz:bg-[#5865F2]/60 transition-colors" />
+                <div className="w-[3px] h-full mx-auto bg-transparent group-hover/rz:bg-[#7C3AED]/60 transition-colors" />
               </div>
             )}
           </div>

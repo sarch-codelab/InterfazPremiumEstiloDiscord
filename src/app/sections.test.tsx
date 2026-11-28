@@ -33,7 +33,7 @@ describe('navegación a las secciones del producto', () => {
     window.location.hash = '#/torneos';
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Torneos' })).toBeInTheDocument();
-    expect(screen.getAllByText(/Copa Nexo/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Copa RYVAK/).length).toBeGreaterThan(0);
   });
 
   it('la ruta #/perfil muestra el juego principal', async () => {
@@ -106,7 +106,7 @@ describe('torneos: bracket', () => {
 
     // El torneo semilla ya trae 8 equipos y bracket: se comprueba la final.
     expect((await screen.findAllByText('Final')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Copa Nexo/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Copa RYVAK/).length).toBeGreaterThan(0);
   });
 });
 

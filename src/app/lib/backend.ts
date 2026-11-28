@@ -338,3 +338,113 @@ export async function trackPresence(
     void client.removeChannel(channel);
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Voz: transporte de señales WebRTC                                         */
+/* -------------------------------------------------------------------------- */
+
+interface VoiceSignalRow {
+  id: number;
+  room_id: string;
+  from_user: string;
+  to_user: string;
+  kind: string;
+  payload: unknown;
+  created_at: string;
+}
+
+/**
+ * Envía una señal de WebRTC. Es una fila pequeña; Realtime la entrega al
+ * destinatario en milisegundos. El audio nunca pasa por aquí.
+ */
+export async function sendVoiceSignal(signal: {
+  roomId: string;
+  fromUser: string;
+  toUser: string;
+  kind: string;
+  payload: unknown;
+}): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { error } = await client.from('nx_voice_signals').insert({
+    room_id: signal.roomId,
+    from_user: signal.fromUser,
+    to_user: signal.toUser,
+    kind: signal.kind,
+    payload: signal.payload ?? {},
+  });
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/**
+ * Escucha las señales dirigidas a mí en una sala.
+ * Devuelve la función de limpieza.
+ */
+export async function subscribeVoiceSignals(
+  roomId: string,
+  userId: string,
+  handler: (signal: {
+    roomId: string;
+    fromUser: string;
+    toUser: string;
+    kind: string;
+    payload: unknown;
+  }) => void,
+): Promise<() => void> {
+  const client = await getClient();
+  if (!client) return () => undefined;
+
+  const channel = client
+    .channel(`voice-signal:${roomId}:${userId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'nx_voice_signals',
+        filter: `to_user=eq.${userId}`,
+      },
+      (payload) => {
+        const row = payload.new as VoiceSignalRow;
+        if (row.room_id !== roomId) return;
+        handler({
+          roomId: row.room_id,
+          fromUser: row.from_user,
+          toUser: row.to_user,
+          kind: row.kind,
+          payload: row.payload,
+        });
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/** Publica mi presencia en un canal de voz (quién está dentro, mute, etc.). */
+export async function upsertVoicePresence(input: {
+  roomId: string;
+  userId: string;
+  display: string;
+  muted: boolean;
+}): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { error } = await client.from('nx_voice_presence').upsert({
+    room_id: input.roomId,
+    user_id: input.userId,
+    display: input.display,
+    muted: input.muted,
+    joined_at: new Date().toISOString(),
+  });
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+export async function leaveVoicePresence(roomId: string, userId: string): Promise<void> {
+  const client = await getClient();
+  if (!client) return;
+  await client.from('nx_voice_presence').delete().eq('room_id', roomId).eq('user_id', userId);
+}
