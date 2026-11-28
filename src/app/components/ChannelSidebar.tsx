@@ -1,7 +1,7 @@
 import { ChevronDown, Hash, Volume2, Plus, Settings, Users, BellRing, Link2, Pencil, VolumeX, Trash2, ArrowLeft } from 'lucide-react';
 import { AvatarDecoration } from './AvatarDecoration';
 import { ContextMenu, useContextMenu, type ContextMenuItem } from './ContextMenu';
-import userRowBg from '../../../img/user-row-bg.png';
+import userRowBg from '../../../img/user-row-bg.jpg';
 
 interface Channel {
   id: string;
