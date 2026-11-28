@@ -3,20 +3,18 @@
 Respuesta corta: **no necesitas Google Cloud**, y el proyecto de Supabase de InfiniHon
 **no se toca**. RYVAK va con su propia base. Abajo está el paso a paso.
 
-> **Estado comprobado (este repo):** la cuenta de Supabase conectada solo tiene
-> el proyecto `portal pilot app` (`ugadesptdtbrzczxjtdx`), que es el ERP de producción.
-> **No existe todavía un proyecto de RYVAK**, y el `.env` no tiene credenciales.
-> Consecuencia: el login está apagado por diseño y la app va en modo local.
-> Eso no es un fallo de sesión; es que aún no hay servidor de cuentas.
+> **Estado comprobado:** el proyecto **RYVAK** ya existe en Supabase
+> (`vvqxzpjfrsanlhtoemya`, us-east-2) y el esquema está aplicado: 15 tablas con
+> RLS, 32 políticas, triggers y realtime. La URL del sitio apunta a
+> `https://ryvak-app.vercel.app` en producción y a `localhost:5173/4173` en
+> desarrollo. El `.env` local ya tiene credenciales y Vercel también.
 >
-> **El tope de planes gratis de la organización está lleno** (2 proyectos). Crear
-> el de RYVAK requiere liberar un cupo, o conectar otra cuenta de Supabase que
-> tenga espacio. Mientras tanto, el ERP no se toca.
+> **Lo único que falta es el proveedor de Discord**: hay que registrar una
+> aplicación en el Discord Developer Portal y pegar su Client ID y Secret en
+> Supabase → Authentication → Providers → Discord. Sin eso, el botón de Discord
+> devuelve `provider is not enabled`. Los pasos están abajo.
 >
-> **La cuenta de Supabase conectada en Arena corresponde a otra persona
-> (sarch-codelab).** Para trabajar con la tuya hay que desconectar ese conector
-> desde el panel de apps de Arena y conectar el tuyo; no se puede cambiar desde
-> la conversación.
+> El ERP (`portal pilot app`, `ugadesptdtbrzczxjtdx`) **no se toca**.
 
 ---
 
@@ -52,10 +50,23 @@ El flujo es exactamente el que ya conoce:
 ### Configurar Discord (10 minutos)
 
 1. [discord.com/developers/applications](https://discord.com/developers/applications) → *New Application*
-2. **OAuth2** → copia *Client ID* y *Client Secret*
-3. En *Redirects*, añade: `https://<tu-proyecto>.supabase.co/auth/v1/callback`
-4. En Supabase → Authentication → Providers → **Discord**: pega ID y Secret
-5. Activa los scopes `identify` y `email`
+   (nombre: `RYVAK`; el icono puede ser el mark de `src/assets/brand/mark.png`).
+2. **OAuth2** → copia *Client ID* y *Client Secret* (botón *Reset Secret* la primera vez).
+3. En *Redirects*, añade **exactamente** esta URL, con el ref de RYVAK:
+
+   ```
+   https://vvqxzpjfrsanlhtoemya.supabase.co/auth/v1/callback
+   ```
+
+   Sin barra final y sin espacios. Si se escribe mal, Discord devuelve
+   `Invalid OAuth2 redirect_uri` y el login se queda en bucle.
+4. En Supabase → Authentication → Providers → **Discord**: pégalos y activa el
+   interruptor *Enable Sign In with Discord*.
+5. Scopes: deja los que ya pide la app (`identify email`). No hace falta `guilds`.
+
+Puedes comprobarlo sin adivinar: Supabase → Authentication → URL Configuration
+ya tiene `https://ryvak-app.vercel.app` como *Site URL* y los dominios de Vercel
+más `localhost:5173` y `localhost:4173` en *Redirect URLs*.
 
 > El secreto de Discord **solo** vive en Supabase. Nunca en el frontend ni en el repo.
 

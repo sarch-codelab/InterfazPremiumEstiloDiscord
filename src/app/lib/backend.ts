@@ -300,7 +300,7 @@ export async function sendRemoteMessage(input: {
   if (!client) return fail('Modo local');
 
   const { data, error } = await client
-    .from('messages')
+    .from('nx_messages')
     .insert({
       conversation_id: input.conversationId,
       author_id: input.authorId,
@@ -322,7 +322,7 @@ export async function editRemoteMessage(
   const client = await getClient();
   if (!client) return fail('Modo local');
   const { error } = await client
-    .from('messages')
+    .from('nx_messages')
     .update({ content, edited_at: new Date().toISOString() })
     .eq('id', messageId);
   return error ? fail(messageOf(error)) : ok(undefined);
@@ -331,7 +331,7 @@ export async function editRemoteMessage(
 export async function deleteRemoteMessage(messageId: string): Promise<BackendResult<void>> {
   const client = await getClient();
   if (!client) return fail('Modo local');
-  const { error } = await client.from('messages').delete().eq('id', messageId);
+  const { error } = await client.from('nx_messages').delete().eq('id', messageId);
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
@@ -345,7 +345,7 @@ export async function fetchMessages(
   if (!client) return fail('Modo local');
 
   let query = client
-    .from('messages')
+    .from('nx_messages')
     .select('id, conversation_id, author_id, author_name, content, created_at, edited_at')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
