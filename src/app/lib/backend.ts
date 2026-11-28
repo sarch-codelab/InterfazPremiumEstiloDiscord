@@ -852,6 +852,31 @@ export async function upsertVoicePresence(input: {
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
+/**
+ * Quiénes están ahora mismo en una sala de voz.
+ *
+ * Hace falta para el aviso de entrada: una señal a toda la sala (to_user='*')
+ * no la entrega Realtime, porque la suscripción filtra por mi id. Así que el
+ * que entra escribe a cada persona que encuentra aquí.
+ */
+export async function listVoicePresence(
+  roomId: string,
+): Promise<BackendResult<{ userId: string; display: string }[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const { data, error } = await client
+    .from('nx_voice_presence')
+    .select('user_id, display')
+    .eq('room_id', roomId);
+  if (error) return fail(messageOf(error));
+  return ok(
+    (data ?? []).map((row) => ({
+      userId: String(row.user_id),
+      display: String(row.display),
+    })),
+  );
+}
+
 export async function leaveVoicePresence(roomId: string, userId: string): Promise<void> {
   const client = await getClient();
   if (!client) return;

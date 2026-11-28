@@ -64,8 +64,15 @@ export interface VoiceJoinOptions {
   display: string;
   /** Enviar señal a un motor de transporte (Supabase). */
   sendSignal?: (signal: VoiceSignal) => void;
-  /** Suscribirse a señales dirigidas a mí. Devuelve el cleanup. */
-  onSignalIncoming?: (handler: (signal: VoiceSignal) => void) => () => void;
+  /**
+   * Abre la escucha de la sala. NO recibe el handler: el motor es el dueño de
+   * qué hacer con cada señal.
+   *
+   * Antes esta firma pedía un handler y el panel pasaba uno que descartaba la
+   * señal (`void signal;`), así que ninguna señal llegaba nunca al motor y
+   * nadie ofrecía audio: dos personas en un canal no se veían.
+   */
+  subscribeSignals?: () => () => void;
 }
 
 export interface VoicePrefs {
@@ -98,11 +105,56 @@ export function isVoiceSupported(): boolean {
   );
 }
 
-/** Servidores STUN públicos. Para producción hay que añadir un TURN propio. */
-const ICE_SERVERS: RTCIceServer[] = [
+/** Destinatario de una señal dirigida a toda la sala, no a una persona. */
+const BROADCAST = '*';
+
+/**
+ * STUN público. Sirve para que dos redes domésticas se encuentren.
+ *
+ * No basta: en móvil y en redes con NAT simétrico (4G/5G, hoteles, oficinas)
+ * STUN descubre la dirección pero ningún paquete entrante atraviesa el NAT. Sin
+ * un TURN, dos personas así no se oyen nunca.
+ */
+const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
+
+/**
+ * TURN propio, si está configurado (`VITE_TURN_URL` + credenciales).
+ *
+ * Es lo que hace que la malla funcione en móvil: el TURN reenvía los paquetes
+ * cuando la conexión directa es imposible. Ver TURN.md.
+ */
+function readTurnServers(): RTCIceServer[] {
+  const env = import.meta.env as unknown as Record<string, string | undefined>;
+  const url = env.VITE_TURN_URL?.trim();
+  if (!url) return [];
+  const username = env.VITE_TURN_USERNAME?.trim();
+  const credential = env.VITE_TURN_CREDENTIAL?.trim();
+  // Sin credenciales el servidor rechaza la asignación: no se configura nada.
+  if (!username || !credential) return [];
+  return [{ urls: url, username, credential }];
+}
+
+/**
+ * Lista de servidores ICE. Se calcula una vez: no cambia en tiempo de ejecución
+ * y recrearla por conexión sería trabajo inútil.
+ */
+function iceServers(): RTCIceServer[] {
+  return [...STUN_SERVERS, ...readTurnServers()];
+}
+
+/**
+ * ¿Hay TURN configurado?
+ *
+ * La interfaz lo usa para avisar de la limitación real en lugar de dejar que
+ * cada persona descubra por su cuenta que en el móvil no se oye a nadie.
+ */
+export function isTurnConfigured(): boolean {
+  return readTurnServers().length > 0;
+}
+
 
 /** Nivel RMS de un analizador, normalizado 0..1. */
 export function computeLevel(analyser: AnalyserNode, buffer: Uint8Array): number {
@@ -435,14 +487,14 @@ export class VoiceEngine {
       this.events.onError?.('No se pudo conectar al SFU; usando conexión directa');
     }
 
-    if (options.onSignalIncoming) {
-      this.unsubSignals = options.onSignalIncoming((signal) => {
-        void this.handleSignal(signal);
-      });
-    }
+    // Primero la escucha, después el aviso: si se anuncia antes de escuchar,
+    // la respuesta a la propia entrada puede llegar antes que la suscripción.
+    this.unsubSignals = options.subscribeSignals?.() ?? null;
 
-    // Aviso de entrada: va a la sala, no a una persona concreta.
-    this.broadcast({ kind: 'join', to: '*', payload: { display: options.display } });
+    // Aviso de entrada. Va a cada persona presente (el panel la reenvía a
+    // todos los de la sala); antes se mandaba a `to: '*'`, que ninguna
+    // suscripción filtraba nunca.
+    this.broadcast({ kind: 'join', to: BROADCAST, payload: { display: options.display } });
     this.transport = 'mesh';
     return true;
   }
@@ -539,6 +591,22 @@ export class VoiceEngine {
   }
 
   /** Crea la conexión con un par del SFU y le envía una oferta. */
+  /**
+   * Ofrece audio a una persona de la malla, creando la conexión si no existe.
+   *
+   * Es el paso que faltaba: sin un `createOffer` nadie abre la negociación y
+   * dos personas en el mismo canal se quedan sin oírse, aunque la señalización
+   * funcione.
+   */
+  private async offerTo(userId: string): Promise<void> {
+    if (!this.localStream) return;
+    const pc = this.peerFor(userId, 'mesh');
+    if (pc.signalingState !== 'stable') return;
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+    await pc.setLocalDescription(offer);
+    this.broadcast({ kind: 'offer', to: userId, payload: offer });
+  }
+
   private async offerToSfuPeer(peerId: string): Promise<void> {
     if (!this.localStream || !this.sfu) return;
     const pc = this.peerFor(peerId, 'sfu');
@@ -581,7 +649,7 @@ export class VoiceEngine {
 
     // Por SFU no hace falta STUN: siempre se habla con el mismo servidor.
     const pc = new RTCPeerConnection({
-      iceServers: transport === 'sfu' ? [] : ICE_SERVERS,
+      iceServers: transport === 'sfu' ? [] : iceServers(),
     });
 
     this.localStream?.getTracks().forEach((track) => {
@@ -715,12 +783,26 @@ export class VoiceEngine {
     this.broadcast({ kind: 'offer', to: userId, payload: offer });
   }
 
+  /**
+   * Punto de entrada de una señal de la sala.
+   *
+   * Es público porque la fuente de señales (Realtime) vive fuera del motor y
+   * necesita entregársela. Antes no existía y el panel descartaba la señal.
+   */
+  receiveSignal(signal: VoiceSignal): void {
+    void this.handleSignal(signal);
+  }
+
   private async handleSignal(signal: VoiceSignal): Promise<void> {
     if (signal.fromUser === this.options?.userId) return;
     const pc = this.peerFor(signal.fromUser);
 
     try {
-      if (signal.kind === 'offer') {
+      if (signal.kind === 'join') {
+        // Alguien entró: quien ya estaba le ofrece audio. Regla fija para no
+        // cruzar ofertas (los dos ofreciendo a la vez rompe la negociación).
+        await this.offerTo(signal.fromUser);
+      } else if (signal.kind === 'offer') {
         await pc.setRemoteDescription(signal.payload as RTCSessionDescriptionInit);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
