@@ -222,12 +222,44 @@ create policy nx_profiles_insert on public.nx_profiles
   for insert with check (auth.uid() = id);
 
 -- Espacios: los públicos se descubren, los privados solo los ve el equipo.
+-- IMPORTANTE: estas dos funciones saltan el RLS a propósito.
+--
+-- Antes las políticas de nx_spaces y nx_members se consultaban entre sí y
+-- Postgres abortaba con 42P17 "infinite recursion detected in policy". El
+-- efecto era que NINGÚN insert en nx_spaces funcionaba: la app se quedaba en
+-- "tu cuenta está vacía" sin explicar por qué.
+create or replace function public.nx_is_space_member(p_space uuid, p_user uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.nx_members m
+    where m.space_id = p_space and m.user_id = p_user
+  );
+$$;
+
+create or replace function public.nx_is_space_owner(p_space uuid, p_user uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.nx_spaces s
+    where s.id = p_space and s.owner_id = p_user
+  );
+$$;
+
 drop policy if exists nx_spaces_read on public.nx_spaces;
 create policy nx_spaces_read on public.nx_spaces
   for select using (
     is_public
     or owner_id = auth.uid()
-    or exists (select 1 from public.nx_members m where m.space_id = id and m.user_id = auth.uid())
+    or public.nx_is_space_member(id, auth.uid())
   );
 
 drop policy if exists nx_spaces_write on public.nx_spaces;
@@ -260,7 +292,7 @@ drop policy if exists nx_members_read on public.nx_members;
 create policy nx_members_read on public.nx_members
   for select using (
     user_id = auth.uid()
-    or exists (select 1 from public.nx_spaces s where s.id = space_id and s.owner_id = auth.uid())
+    or public.nx_is_space_owner(space_id, auth.uid())
   );
 
 drop policy if exists nx_members_self_insert on public.nx_members;
