@@ -249,8 +249,8 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
               </div>
 
               <p className="mt-4 text-[11px] text-(--app-text)/50 leading-relaxed">
-                Las cuentas de menores de 13 años no se crean sin autorización. Si eres menor,
-                actívalo en Seguridad y las protecciones se configuran solas.
+                RYVAK es para mayores de 13 años. Si declaras entre 13 y 17, tu cuenta queda
+                como menor y no recibes mensajes directos de nadie.
               </p>
             </>
           )}

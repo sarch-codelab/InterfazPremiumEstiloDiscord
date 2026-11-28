@@ -273,8 +273,9 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
           <p className="mt-5 text-center text-[11px] text-(--app-text)/40 leading-relaxed px-2">
             Al crear cuenta aceptas convivir sin acoso ni estafas. RYVAK es para mayores de
-            13 años. Si declaras ser menor, tu cuenta arranca con los mensajes directos
-            limitados y el control parental activado.
+            13 años: si declaras menos, no se crea la cuenta. Si declaras entre 13 y 17, tu
+            perfil queda marcado como menor y <strong className="font-semibold">nadie puede
+            enviarte mensajes directos</strong>, ni siquiera desde la app.
           </p>
         </div>
       </main>
