@@ -310,6 +310,12 @@ create policy nx_members_self_delete on public.nx_members
   for delete using (user_id = auth.uid());
 
 -- Mensajes: leer si perteneces al espacio o el canal es público.
+-- Leer los mensajes de un espacio exige pertenecer a él.
+--
+-- `s.is_public` **no** cuenta: los espacios nacían con `is_public = true`, así
+-- que en la práctica cualquier cuenta con sesión leía el chat de cualquier
+-- otro equipo. Un chat de voz es un sitio privado; que el espacio salga en un
+-- directorio no puede significar que sus conversaciones sean públicas.
 drop policy if exists nx_messages_read on public.nx_messages;
 create policy nx_messages_read on public.nx_messages
   for select using (
@@ -318,16 +324,27 @@ create policy nx_messages_read on public.nx_messages
       select 1 from public.nx_spaces s
       where s.id = space_id
         and (
-          s.is_public
-          or s.owner_id = auth.uid()
-          or exists (select 1 from public.nx_members m where m.space_id = s.id and m.user_id = auth.uid())
+          s.owner_id = auth.uid()
+          or public.nx_is_space_member(s.id, auth.uid())
         )
     )
   );
 
+-- Escribir exige lo mismo. Antes solo se comprobaba que el autor fuera tú:
+-- cualquiera con cuenta podía escribir en un espacio ajeno conociendo su id.
 drop policy if exists nx_messages_insert on public.nx_messages;
 create policy nx_messages_insert on public.nx_messages
-  for insert with check (author_id = auth.uid());
+  for insert with check (
+    author_id = auth.uid()
+    and (
+      space_id is null
+      or exists (
+        select 1 from public.nx_spaces s
+        where s.id = space_id
+          and (s.owner_id = auth.uid() or public.nx_is_space_member(s.id, auth.uid()))
+      )
+    )
+  );
 
 drop policy if exists nx_messages_update on public.nx_messages;
 create policy nx_messages_update on public.nx_messages

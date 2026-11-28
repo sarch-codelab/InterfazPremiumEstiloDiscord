@@ -146,10 +146,20 @@ function mirrorProfileIntoUsers(s: AppState): AppState {
 /** Id real de la cuenta con sesión, o null en modo local. */
 let currentRemoteUserId: string | null = null;
 
-/** Lo fija `sync.ts` al arrancar, para que el perfil se guarde bajo el uuid. */
+/**
+ * Lo fija `sync.ts` al arrancar, para que el perfil se guarde bajo el uuid.
+ *
+ * No basta con guardar el id: cuando llega, el perfil ya se había copiado a
+ * `users` bajo la clave local `me`, porque el orden real es «perfil → sesión».
+ * Los mensajes, en cambio, llegan de la base con tu uuid como autor, así que no
+ * encontraban a nadie y se pintaban como «Desconocido» — con la foto y el
+ * nombre bien abajo, en tu tarjeta. Al conocer el uuid se mueve tu usuario a su
+ * clave de verdad, sin tocar nada más.
+ */
 export function setRemoteUserId(id: string | null): void {
   if (currentRemoteUserId === id) return;
   currentRemoteUserId = id;
+  setState((s) => mirrorProfileIntoUsers(s));
 }
 
 export function getRemoteUserId(): string | null {

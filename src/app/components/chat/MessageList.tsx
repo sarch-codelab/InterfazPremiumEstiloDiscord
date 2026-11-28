@@ -20,6 +20,7 @@ import { ContextMenu, useContextMenu, type ContextMenuItem } from '../ContextMen
 import { formatDayLabel, formatFullDate, formatTime, isSameDay, shouldGroup } from '../../lib/format';
 import { pageBudget } from '../../lib/perf';
 import { useSocialState } from '../../store/social';
+import { getRemoteUserId } from '../../store/store';
 import { LinkWarning } from './LinkWarning';
 
 const PAGE_SIZE = 30;
@@ -81,6 +82,14 @@ export function MessageList({
   const visible = useMemo(() => messages.slice(-budget), [messages, budget]);
   const hasMore = messages.length > visibleCount;
   const me = users[OWN_USER_ID];
+  /**
+   * Tu uuid, leído en el momento.
+   *
+   * Antes se deducía de `users['me']`, que desaparece justo cuando el perfil se
+   * reindexa bajo el uuid: en ese hueco tus mensajes dejan de reconocerse y
+   * salen como «Desconocido». La fuente única es el store.
+   */
+  const remoteId = getRemoteUserId();
 
   /**
    * ¿Escribí yo este mensaje?
@@ -89,7 +98,9 @@ export function MessageList({
    * guarda bajo ese uuid; en local la clave es `me`. Se aceptan las dos.
    */
   const isMine = (authorId: string) =>
-    authorId === OWN_USER_ID || (me != null && authorId === me.id);
+    authorId === OWN_USER_ID ||
+    (remoteId != null && authorId === remoteId) ||
+    (me != null && authorId === me.id);
 
   /**
    * Autor de un mensaje, con respaldo para los que se enviaron antes.
@@ -102,6 +113,17 @@ export function MessageList({
   const authorOf = (authorId: string) => {
     const user = users[authorId];
     if (user) return user;
+    /*
+     * Respaldo: tu usuario guardado bajo la clave local `me`.
+     *
+     * Si el reindexado a tu uuid no ha ocurrido todavía (arranque, sesión que
+     * llega tarde), tu propio mensaje venía con el uuid y no encontraba autor:
+     * salía «Desconocido» aunque tu nombre estuviera en la tarjeta de abajo.
+     */
+    if (authorId !== OWN_USER_ID && authorId === me?.id) {
+      const mine = users[OWN_USER_ID];
+      if (mine) return mine;
+    }
     if (!isMine(authorId)) return undefined;
     const name = myProfile?.name || 'Tú';
     return {

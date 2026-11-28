@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { ArrowLeft, Hash, Music, Search, Users, Volume2 } from 'lucide-react';
+import { ArrowLeft, Hash, Lock, Music, Search, Users, Volume2 } from 'lucide-react';
 import type { Channel, Message, User } from '../types';
 import { actions, useAppState } from '../store/store';
 import { MessageList } from './chat/MessageList';
 import { linkAttachment, uploadAttachment } from '../lib/attachments';
 import { IconButton } from './ui/IconButton';
+import type { SpaceRole } from '../lib/roles';
 
 interface ChannelViewProps {
   serverId: string;
@@ -16,6 +17,13 @@ interface ChannelViewProps {
   onBack: () => void;
   onToggleMembers: () => void;
   membersOpen: boolean;
+  /**
+   * Tu rol en este espacio. `null` con el espacio ya cargado significa que **no
+   * estás dentro**: no eres miembro ni propietario.
+   */
+  myRole?: SpaceRole | null;
+  /** La app ya sabe quién eres y en qué espacio estás (para no avisar antes). */
+  roleResolved?: boolean;
 }
 
 export function ChannelView({
@@ -28,9 +36,17 @@ export function ChannelView({
   onBack,
   onToggleMembers,
   membersOpen,
+  myRole = null,
+  roleResolved = false,
 }: ChannelViewProps) {
   // Tu perfil, para resolver tus propios mensajes antiguos.
   const profile = useAppState().profile;
+  /**
+   * ¿El espacio está cargado y aun así no tienes rol? Entonces no eres miembro.
+   * Solo se afirma cuando la app ya resolvió el rol: si no, un parpadeo de
+   * «no estás dentro» al entrar daría miedo.
+   */
+  const notAMember = roleResolved && myRole === null;
   const conversationId = channel.id;
 
   /**
@@ -135,6 +151,35 @@ export function ChannelView({
           <p className="text-xs text-(--app-text)/50 mt-4">
             La malla P2P va bien hasta 4 personas. Para más, hace falta un SFU.
           </p>
+        </div>
+      ) : notAMember ? (
+        /*
+         * No eres miembro: se dice, no se deja un chat que no funciona.
+         *
+         * Antes esta pantalla se veía igual que la de un miembro —canales,
+         * mensajes— pero escribir fallaba en silencio, porque la base rechaza a
+         * quien no pertenece. Un chat muerto es peor que un aviso claro.
+         */
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10">
+          <div className="w-16 h-16 rounded-2xl bg-[#F5B324]/10 flex items-center justify-center mb-4" aria-hidden>
+            <Lock className="w-7 h-7 text-[#F5B324]" />
+          </div>
+          <h2 className="text-lg font-bold text-(--app-text) mb-2">No estás en este espacio</h2>
+          <p className="text-sm text-(--app-text)/70 max-w-sm leading-relaxed">
+            Estás viendo <strong>#{channel.name}</strong>, pero tu cuenta no pertenece a este
+            equipo, así que no puedes leer ni escribir sus mensajes.
+          </p>
+          <p className="text-xs text-(--app-text)/50 max-w-sm mt-3 leading-relaxed">
+            Pide una invitación a alguien que esté dentro y ábrela desde el enlace: al entrar,
+            este canal aparecerá en tu barra lateral.
+          </p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mt-5 px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4) transition-colors"
+          >
+            Ir a mis espacios
+          </button>
         </div>
       ) : (
         <>

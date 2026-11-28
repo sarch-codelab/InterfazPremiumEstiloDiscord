@@ -365,6 +365,15 @@ export interface RemoteChannel {
   category: string | null;
 }
 
+/**
+ * Espacios **tuyos**: donde eres miembro o propietario.
+ *
+ * La política `nx_spaces_read` deja leer también los públicos, para que un
+ * enlace de invitación pueda encontrar el espacio antes de entrar. Si esta
+ * consulta no filtrara, un usuario vería en su menú espacio ajenos y podría
+ * abrir sus canales con un rol nulo: la peor mezcla, porque parece que estás
+ * dentro y no puedes hacer nada.
+ */
 export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
   const client = await getClient();
   if (!client) return fail('Modo local');
@@ -375,19 +384,40 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
     .order('created_at', { ascending: true });
 
   if (error) return fail(messageOf(error));
+
+  const session = await currentSession();
+  const all = (data ?? []) as {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    accent: string | null;
+    is_public: boolean;
+    owner_id: string | null;
+  }[];
+
+  let mine = all;
+  if (session) {
+    // Quién es miembro se guarda en otra tabla; se pide solo de los espacios
+    // que la lectura dejó ver, que ya viene recortado por RLS.
+    const { data: rows } = await client
+      .from('nx_members')
+      .select('space_id')
+      .eq('user_id', session.id);
+    const memberOf = new Set((rows ?? []).map((r) => (r as { space_id: string }).space_id));
+    mine = all.filter((row) => memberOf.has(row.id) || row.owner_id === session.id);
+  }
   return ok(
-    (data as { id: string; name: string; slug: string; icon: string | null; accent: string | null; is_public: boolean; owner_id: string | null }[]).map(
-      (row) => ({
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        icon: row.icon,
-        accent: row.accent,
-        isPublic: row.is_public,
-        ownerId: row.owner_id,
-        description: (row as { description?: string | null }).description ?? null,
-      }),
-    ),
+    mine.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      icon: row.icon,
+      accent: row.accent,
+      isPublic: row.is_public,
+      ownerId: row.owner_id,
+      description: (row as { description?: string | null }).description ?? null,
+    })),
   );
 }
 

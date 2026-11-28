@@ -117,6 +117,28 @@ describe('tu usuario se guarda bajo tu uuid cuando hay sesión', () => {
 
     setRemoteUserId(null);
   });
+
+  /**
+   * El orden real del arranque es «perfil, luego sesión»: `pullAll` aplica el
+   * perfil y solo después conoce el uuid. Antes, en ese hueco tu usuario se
+   * quedaba bajo `me`, y como los mensajes llegan de la base con tu uuid, se
+   * pintaban como «Desconocido» con tu nombre bien puesto en la tarjeta.
+   */
+  it('si el perfil se aplicó antes de saber el uuid, se reindexa al conocerlo', async () => {
+    const { setRemoteUserId } = await import('./store');
+    actions.resetAll({ demo: false });
+
+    actions.updateProfile({ name: 'Sarch', handle: 'sarch', avatar: 'https://cdn.example/s.webp' });
+    expect(getState().users[OWN_USER_ID]?.name).toBe('Sarch');
+
+    setRemoteUserId('uuid-tarde');
+
+    expect(getState().users['uuid-tarde']?.name).toBe('Sarch');
+    expect(getState().users['uuid-tarde']?.image).toBe('https://cdn.example/s.webp');
+    expect(getState().users[OWN_USER_ID]).toBeUndefined();
+
+    setRemoteUserId(null);
+  });
 });
 
 describe('reacciones con la cuenta real', () => {
