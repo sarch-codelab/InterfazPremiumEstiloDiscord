@@ -39,11 +39,23 @@ const users = {
 };
 
 describe('lista de miembros', () => {
-  it('sin presencia no aparece nadie conectado', () => {
+  it('sin presencia no se inventa a nadie conectado', () => {
     render(<MembersList users={users} />);
 
-    // La cabecera de «Conectados» va con 0, no con el estado fijo de antes.
+    /*
+     * AlexDev tenía `status: 'online'` escrito en los datos de ejemplo y eso
+     * ya no cuenta: sin canal de presencia no hay nadie conectado.
+     */
     expect(screen.getByText((_, el) => el?.tagName === 'H3' && el.textContent === 'Conectados — 0')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'H3' && el.textContent === 'Desconectados — 1')).toBeInTheDocument();
+  });
+
+  it('tú sí apareces conectado: estás mirando la página', () => {
+    actions.updateProfile({ name: 'Sarch', handle: 'sarch' });
+    render(<MembersList users={users} />);
+
+    expect(screen.getByText((_, el) => el?.tagName === 'H3' && el.textContent === 'Conectados — 1')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'H3' && el.textContent === 'Desconectados — 1')).toBeInTheDocument();
   });
 
   it('tu propia fila dice «(tú)», no el nombre del ejemplo', () => {

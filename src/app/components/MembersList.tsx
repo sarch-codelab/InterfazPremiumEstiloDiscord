@@ -62,9 +62,15 @@ export function MembersList({ users, onClose }: MembersListProps) {
    * El estado conectado se toma de la presencia, no del `status` del usuario.
    * Ese campo venía del ejemplo y nunca cambiaba.
    */
+  const myId = getRemoteUserId() ?? OWN_USER_ID;
   const all = Object.values(withMe).map((user) => ({
     ...user,
-    status: (presence[user.id]?.status ?? 'offline') as User['status'],
+    /*
+     * Tú siempre estás: si estás viendo la página, estás aquí. El resto sale
+     * de la presencia real; si el canal aún no ha respondido, salen
+     * desconectados un instante en vez de inventarse un verde.
+     */
+    status: (presence[user.id]?.status ?? (user.id === myId ? 'online' : 'offline')) as User['status'],
   }));
   const matches = (u: User) => !query || u.name.toLowerCase().includes(query) || u.handle.includes(query);
   const online = all.filter((u) => u.status !== 'offline' && matches(u));
