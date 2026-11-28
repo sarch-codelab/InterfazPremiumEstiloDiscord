@@ -16,6 +16,7 @@ create table if not exists public.nx_profiles (
   display_name text not null default 'Jugador',
   handle       text not null unique,
   avatar_url   text,
+  banner_url   text,
   accent       text not null default '#7C3AED',
   -- Seguridad para menores: 0 = no declarado, 1 = menor, 2 = adulto
   age_bracket  smallint not null default 0 check (age_bracket in (0, 1, 2)),
