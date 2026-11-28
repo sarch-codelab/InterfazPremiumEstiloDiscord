@@ -36,6 +36,27 @@ describe('configuración del SFU', () => {
     vi.stubEnv('VITE_SFU_URL', 'no es una url');
     expect(readSfuUrl()).toBeNull();
   });
+
+  it('una ruta relativa solo vale en desarrollo, no en el build de produccion', () => {
+    vi.stubEnv('VITE_SFU_URL', '/sfu');
+    // En Vitest import.meta.env.PROD es false, así que aquí sí se resuelve
+    // contra el origen actual (jsdom). El puerto da igual: lo que importa es
+    // que sea absoluta y apunte a /sfu.
+    expect(readSfuUrl()).toMatch(/^ws:\/\/[^/]+\/sfu$/);
+  });
+
+  it('una URL absoluta funciona igual en produccion', () => {
+    vi.stubEnv('VITE_SFU_URL', 'wss://voz.ryvak.gg/');
+    // La barra final se quita: las salas se montan encima.
+    expect(readSfuUrl()).toBe('wss://voz.ryvak.gg');
+  });
+
+  it('un esquema raro no se confunde con WebSocket', () => {
+    for (const url of ['http://x.com', 'wsst://x', 'ftp://x', 'javascript:alert(1)']) {
+      vi.stubEnv('VITE_SFU_URL', url);
+      expect(readSfuUrl()).toBeNull();
+    }
+  });
 });
 
 describe('adaptador de señales', () => {

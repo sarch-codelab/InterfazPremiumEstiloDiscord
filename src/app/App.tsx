@@ -4,7 +4,13 @@ import { actions, useAppState, unreadCount } from './store/store';
 import { navigate, routeSection, useRoute } from './store/router';
 import { useSocialState } from './store/social';
 import { initPerf } from './lib/perf';
-import { currentSession, onAuthChange, type RemoteUser } from './lib/backend';
+import {
+  clearLocalSession,
+  currentSession,
+  onAuthChange,
+  wasSignedOut,
+  type RemoteUser,
+} from './lib/backend';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { ChannelView } from './components/ChannelView';
@@ -63,6 +69,9 @@ export default function App() {
   /* ----------------------------- sesión --------------------------------- */
   useEffect(() => {
     let alive = true;
+    // Si se cerró sesión a propósito, no se restaura nada aunque haya un token
+    // viejo suelto: eso era lo que hacía "volver a entrar solo".
+    if (wasSignedOut()) clearLocalSession();
     void currentSession().then((user) => {
       if (alive) setAccount(user);
     });
@@ -439,6 +448,7 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         account={account}
+        onSignedOut={() => setAccount(null)}
         onOpenAuth={() => {
           setSettingsOpen(false);
           setAuthOpen(true);

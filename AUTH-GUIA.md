@@ -3,6 +3,12 @@
 Respuesta corta: **no necesitas Google Cloud**, y el proyecto de Supabase de InfiniHon
 **no se toca**. RYVAK va con su propia base. Abajo está el paso a paso.
 
+> **Estado comprobado (este repo):** la cuenta de Supabase conectada solo tiene
+> el proyecto `portal pilot app` (`ugadesptdtbrzczxjtdx`), que es el ERP de producción.
+> **No existe todavía un proyecto de RYVAK**, y el `.env` no tiene credenciales.
+> Consecuencia: el login está apagado por diseño y la app va en modo local.
+> Eso no es un fallo de sesión; es que aún no hay servidor de cuentas.
+
 ---
 
 ## 1. Por qué no hace falta Google Cloud
@@ -69,9 +75,11 @@ cp .env.example .env
 
 | Proveedor | Configuración |
 |---|---|
-| **Email** | Activado. Para probar rápido: desactiva *Confirm email* (luego lo vuelves a activar) |
-| **Google** | Client ID + Secret de Google Cloud Console |
-| **Discord** | Client ID + Secret de Discord Developer Portal |
+| **Discord** | El único social. Client ID + Secret de Discord Developer Portal |
+| **Email** | Opcional, para pruebas internas. Desactiva *Confirm email* mientras pruebas |
+
+**Google no se usa.** Se retiró a propósito: menos botones y el público objetivo
+no lo pide. Si algún día vuelve, es una línea en `AuthDialog.tsx` y otra en el panel.
 
 **En Authentication → URL Configuration:**
 

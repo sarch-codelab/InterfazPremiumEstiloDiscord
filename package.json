@@ -19,7 +19,8 @@
     "landing": "node scripts/postbuild-landing.mjs",
     "serve": "node scripts/serve-site.mjs",
     "sfu": "node server/sfu.mjs",
-    "test:sfu": "node scripts/test-sfu.mjs"
+    "test:sfu": "node scripts/test-sfu.mjs",
+    "test:bundle": "node scripts/test-prod-bundle.mjs"
   },
   "dependencies": {
     "@radix-ui/react-popover": "1.1.6",

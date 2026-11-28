@@ -118,6 +118,8 @@ SFU, `npm run sfu`.
 `npm run build` deja las dos en `dist/` y `npm run serve` levanta un servidor
 que reproduce el sitio final, con la landing en la raíz y la app en `/app/`.
 
+Para publicarlo: **[VERCEL.md](./VERCEL.md)** (el repo ya trae `vercel.json`).
+
 ## 🔌 Conectar el backend (opcional)
 
 Sin configurar nada, todo funciona en local. Para activar cuentas y tiempo real:

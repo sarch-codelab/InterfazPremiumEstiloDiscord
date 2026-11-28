@@ -55,14 +55,15 @@ export async function getClient(): Promise<SupabaseClient | null> {
             persistSession: true,
             autoRefreshToken: true,
             detectSessionInUrl: true,
-            storageKey: 'nexo-auth',
+            // Mismo valor que STORAGE_KEY en backend.ts.
+            storageKey: 'ryvak-auth',
           },
           realtime: {
             // Menos latido = menos CPU en reposo.
             params: { eventsPerSecond: 5 },
           },
           global: {
-            headers: { 'x-application-name': 'nexo-gaming' },
+            headers: { 'x-application-name': 'ryvak' },
           },
         });
         return client;

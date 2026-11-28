@@ -7,7 +7,7 @@
  * conserva el comportamiento local-first.
  */
 
-import { getClient, isBackendConfigured } from './supabaseClient';
+import { getClient, isBackendConfigured, resetClientForTests } from './supabaseClient';
 
 export interface RemoteUser {
   id: string;
@@ -31,6 +31,47 @@ export type BackendResult<T = void> = { ok: true; data: T } | { ok: false; error
 
 const ok = <T>(data: T): BackendResult<T> => ({ ok: true, data });
 const fail = (error: string): BackendResult<never> => ({ ok: false, error });
+
+/**
+ * Clave donde el SDK guarda la sesión. Antes decía `nexo-auth`: renombrada para
+ * no arrastrar tokens de un proyecto de backend anterior en navegadores ya
+ * usados. Debe coincidir con `storageKey` en supabaseClient.ts.
+ */
+const STORAGE_KEY = 'ryvak-auth';
+
+/** Marca de "el usuario cerró sesión a propósito" en este navegador. */
+export const SIGNED_OUT_FLAG = 'ryvak:signed-out';
+
+/**
+ * ¿El usuario cerró sesión explícitamente?
+ *
+ * Sin esta marca, una sesión a medias (el token llega en la URL y el SDK lo
+ * restaura solo) volvería a entrar después de que el usuario pidiera salir.
+ * La marca se borra en cuanto vuelve a iniciar sesión.
+ */
+export function wasSignedOut(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_OUT_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markSignedOut(): void {
+  try {
+    localStorage.setItem(SIGNED_OUT_FLAG, '1');
+  } catch {
+    /* modo privado: sin persistencia, no hay nada que marcar */
+  }
+}
+
+function clearSignedOutMark(): void {
+  try {
+    localStorage.removeItem(SIGNED_OUT_FLAG);
+  } catch {
+    /* idem */
+  }
+}
 
 function messageOf(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error) {
@@ -72,6 +113,7 @@ export async function signUpWithEmail(
   const client = await getClient();
   if (!client) return fail('No se pudo cargar el cliente de backend');
 
+  clearSignedOutMark();
   const { data, error } = await client.auth.signUp({
     email,
     password,
@@ -90,6 +132,7 @@ export async function signInWithEmail(
   const client = await getClient();
   if (!client) return fail('No se pudo cargar el cliente de backend');
 
+  clearSignedOutMark();
   const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error) return fail(messageOf(error));
   if (!data.user) return fail('Credenciales inválidas');
@@ -103,6 +146,7 @@ export async function signInWithProvider(
   const client = await getClient();
   if (!client) return fail('No se pudo cargar el cliente de backend');
 
+  clearSignedOutMark();
   const redirectTo = `${window.location.origin}${window.location.pathname}`;
   const { error } = await client.auth.signInWithOAuth({
     provider,
@@ -117,6 +161,7 @@ export async function signInWithMagicLink(email: string): Promise<BackendResult<
   const client = await getClient();
   if (!client) return fail('No se pudo cargar el cliente de backend');
 
+  clearSignedOutMark();
   const { error } = await client.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
@@ -125,14 +170,63 @@ export async function signInWithMagicLink(email: string): Promise<BackendResult<
   return ok(undefined);
 }
 
-export async function signOut(): Promise<void> {
-  const client = await getClient();
-  await client?.auth.signOut().catch(() => undefined);
+/**
+ * Cierra la sesión y borra todo rastro local.
+ *
+ * Tres cosas, no una:
+ *  1. `signOut()` revoca el refresh token en el servidor.
+ *  2. Se borra la clave de almacenamiento a mano. Si el servidor no responde
+ *     (sin red, proyecto pausado, token ya vencido), `signOut()` falla y la
+ *     sesión seguiría en localStorage: la app volvería a entrar sola al
+ *     recargar. Por eso el borrado va aparte y sin condición.
+ *  3. Se descarta el cliente en memoria, para que nada reutilice un token
+ *     cacheado dentro de esta pestaña.
+ *
+ * Devuelve `true` si el servidor confirmó; `false` si solo se limpió local.
+ */
+export async function signOut(): Promise<boolean> {
+  let remoteOk = false;
+  try {
+    const client = await getClient();
+    if (client) {
+      const { error } = await client.auth.signOut();
+      remoteOk = !error;
+    }
+  } catch {
+    // Sin red o backend caído: la limpieza local es lo que importa.
+  }
+
+  clearLocalSession();
+  return remoteOk;
+}
+
+/**
+ * Borra cualquier token de sesión guardado en este navegador.
+ *
+ * Se llama al cerrar sesión y al arrancar cuando el usuario pidió salir
+ * (`nexo:signed-out`), para que un token viejo no reviva la sesión.
+ */
+export function clearLocalSession(): void {
+  markSignedOut();
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    // El SDK no guarda todo bajo una sola clave: deja restos con punto
+    // (`ryvak-auth.user`) y con guion (`ryvak-auth-code-verifier` del flujo
+    // PKCE). Cualquier cosa que empiece por la clave base es de la sesión.
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(STORAGE_KEY)) localStorage.removeItem(key);
+    }
+  } catch {
+    // localStorage bloqueado (modo privado): no hay nada que limpiar.
+  }
+  resetClientForTests();
 }
 
 /** Sesión activa, o `null` en modo local. */
 export async function currentSession(): Promise<RemoteUser | null> {
   if (!isBackendConfigured()) return null;
+  // Si el usuario cerró sesión, no se recupera nada hasta que vuelva a entrar.
+  if (wasSignedOut()) return null;
   const client = await getClient();
   if (!client) return null;
   const { data } = await client.auth.getSession();

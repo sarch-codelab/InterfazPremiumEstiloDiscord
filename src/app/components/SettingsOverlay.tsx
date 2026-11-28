@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  CheckCircle2,
   Cloud,
   Keyboard,
   MessageSquare,
@@ -16,7 +17,7 @@ import {
 import type { ThemeId } from '../types';
 import { actions, useAppState } from '../store/store';
 import { isBackendConfigured } from '../lib/supabaseClient';
-import { signOut, type RemoteUser } from '../lib/backend';
+import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import { IconButton } from './ui/IconButton';
 
 interface SettingsOverlayProps {
@@ -25,6 +26,8 @@ interface SettingsOverlayProps {
   /** Cuenta remota activa, si hay backend conectado. */
   account?: RemoteUser | null;
   onOpenAuth?: () => void;
+  /** Se llama cuando se cierra sesión, para vaciar la cuenta en el estado. */
+  onSignedOut?: () => void;
 }
 
 const categories = [
@@ -54,13 +57,21 @@ const shortcuts = [
   { keys: ['↑'], action: 'Editar el último mensaje propio' },
 ];
 
-export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }: SettingsOverlayProps) {
+export function SettingsOverlay({
+  isOpen,
+  onClose,
+  account = null,
+  onOpenAuth,
+  onSignedOut,
+}: SettingsOverlayProps) {
   const state = useAppState();
   const [category, setCategory] = useState(0);
   const [nameDraft, setNameDraft] = useState(state.profile.name);
   const [handleDraft, setHandleDraft] = useState(state.profile.handle);
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -417,6 +428,23 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
 
             {category === 6 && (
               <section className="max-w-2xl space-y-3">
+                {notice && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2 rounded-lg bg-[#A3F51E]/10 border border-[#A3F51E]/30 px-3 py-2.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#A3F51E] flex-shrink-0 mt-0.5" aria-hidden />
+                    <p className="text-xs text-(--app-text)/85 leading-relaxed flex-1">{notice}</p>
+                    <button
+                      type="button"
+                      onClick={() => setNotice(null)}
+                      className="text-(--app-text)/50 hover:text-(--app-text) text-xs"
+                      aria-label="Descartar aviso"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
                 <div className="bg-(--app-bg-2) rounded-xl p-5 border border-white/10">
                   <h3 className="font-semibold text-(--app-text) mb-1">Tu cuenta</h3>
                   {account ? (
@@ -429,13 +457,37 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                       </p>
                       <button
                         type="button"
-                        onClick={() => {
-                          void signOut();
+                        onClick={async () => {
+                          // Cerrar en segundo plano y limpiar la UI de inmediato:
+                          // si la red tarda, el usuario no ve un botón colgado.
+                          setSigningOut(true);
+                          const remote = await signOut();
+                          setSigningOut(false);
+                          onSignedOut?.();
+                          setNotice(
+                            remote
+                              ? 'Sesión cerrada. Ya no queda nada guardado en este navegador.'
+                              : 'Se borró la sesión de este navegador. El servidor no confirmó el cierre; vuelve a intentarlo cuando tengas conexión.',
+                          );
                           onClose();
                         }}
-                        className="px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-[#F04452]/15 hover:text-[#F04452] transition-colors"
+                        disabled={signingOut}
+                        className="px-3 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-[#F04452]/15 hover:text-[#F04452] transition-colors disabled:opacity-50 disabled:pointer-events-none"
                       >
-                        Cerrar sesión
+                        {signingOut ? 'Cerrando…' : 'Cerrar sesión'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Borra todo rastro local sin depender del servidor.
+                          clearLocalSession();
+                          onSignedOut?.();
+                          setNotice('Se borraron las credenciales guardadas de este navegador.');
+                          onClose();
+                        }}
+                        className="ml-2 px-3 py-2 rounded-lg bg-transparent border border-white/15 text-sm text-(--app-text)/70 hover:text-(--app-text) hover:border-white/30 transition-colors"
+                      >
+                        Borrar datos de cuenta
                       </button>
                     </>
                   ) : (
@@ -443,7 +495,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                       <p className="text-sm text-(--app-text)/75 leading-relaxed mb-4">
                         {isBackendConfigured()
                           ? 'Conecta tu cuenta para sincronizar mensajes entre dispositivos y aparecer con tu rango en la búsqueda de grupo.'
-                          : 'Ahora mismo todo vive en este navegador. Cuando conectes el backend podrás entrar con Google, Discord o correo y tus mensajes viajarán contigo.'}
+                          : 'Ahora mismo todo vive en este navegador: sin servidor no hay cuentas ni contraseñas. Cuando RYVAK tenga su backend podrás entrar con Discord y tus mensajes viajarán contigo.'}
                       </p>
                       <button
                         type="button"
@@ -481,7 +533,7 @@ export function SettingsOverlay({ isOpen, onClose, account = null, onOpenAuth }:
                   <ol className="text-xs text-(--app-text)/70 space-y-1.5 list-decimal list-inside leading-relaxed">
                     <li>Crea un proyecto en supabase.com (el plan gratuito sirve).</li>
                     <li>Abre el SQL Editor y ejecuta el archivo <code className="px-1 rounded bg-(--app-bg-1)">supabase/schema.sql</code> del repositorio.</li>
-                    <li>En Authentication → Providers, activa Email y (opcional) Google y Discord.</li>
+                    <li>En Authentication → Providers, activa Discord y, si quieres, Email. Google no se usa.</li>
                     <li>Copia <code className="px-1 rounded bg-(--app-bg-1)">Project URL</code> y la llave <code className="px-1 rounded bg-(--app-bg-1)">anon</code> en un archivo <code className="px-1 rounded bg-(--app-bg-1)">.env</code>.</li>
                     <li>Reinicia el servidor. El estado de arriba cambiará a conectado.</li>
                   </ol>
