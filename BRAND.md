@@ -44,13 +44,30 @@ nítido a cualquier tamaño y recoloreable con CSS.
 npm run trace:logo
 ```
 
-### Trampa: `fill-rule="evenodd"` es obligatorio
+### Trampa 1: la polaridad (la que de verdad rompe el logo)
 
-Potrace devuelve el contorno de la **máscara completa** como trazado exterior y
-las letras como agujeros dentro. Con el relleno por defecto (`nonzero`) la
-silueta exterior tapa todo y el logo sale como un rectángulo. Sin
-`fill-rule="evenodd"` el SVG parece correcto en el código y está roto al
-renderizar.
+Potrace traza los píxeles **oscuros** de la imagen que recibe. Las máscaras de
+ImageMagick se construyen con el motivo en blanco sobre negro, así que hay que
+**negarlas antes de trazar**. Si se olvida, potrace traza el marco completo y
+las letras quedan como agujeros: al pintarlo del color del texto sale un
+rectángulo macizo.
+
+Lo peligroso es que sobre un fondo oscuro ese resultado **parece** el logo
+(letras claras sobre negro). Solo se descubre renderizando sobre un color
+chillón o muestreando píxeles. Por eso el script se autoverifica: renderiza el
+SVG, mira seis píxeles conocidos y aborta con código 1 si no coinciden.
+
+```bash
+npm run trace:logo     # incluye la verificación
+RYVAK_SKIP_VERIFY=1 node scripts/trace-logo.mjs   # solo si sabes lo que haces
+```
+
+### Trampa 2: `fill-rule="evenodd"` también es obligatorio
+
+El contorno exterior que emite potrace cubre la máscara entera. Con el relleno
+por defecto (`nonzero`) esa silueta tapa los agujeros y el logo sale como un
+bloque. Las dos trampas juntas fueron el fallo original: el `evenodd` disimulaba
+la polaridad invertida, así que el SVG parecía bien y estaba doblemente mal.
 
 ## Dónde se usa
 
