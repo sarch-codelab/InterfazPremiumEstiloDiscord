@@ -121,6 +121,20 @@ function loadTrack(index: number, autoplay: boolean) {
 }
 
 export const player = {
+  /** Empieza a sonar sin alternar. Si ya suena, no hace nada. */
+  play() {
+    if (snapshot.playing) return;
+    const el = getAudio();
+    if (!el.src) {
+      loadTrack(snapshot.trackIndex, true);
+      return;
+    }
+    void el
+      .play()
+      .then(() => patch({ unavailable: false }))
+      .catch(() => patch({ playing: false }));
+  },
+
   playPause() {
     const el = getAudio();
     if (!el.src) {

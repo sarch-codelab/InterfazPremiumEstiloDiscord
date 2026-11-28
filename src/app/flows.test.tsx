@@ -159,12 +159,23 @@ describe('flujos de la aplicación', () => {
     expect(within(aside).getByText(/miembros —/i)).toBeDefined();
   });
 
-  it('el reproductor muestra controles accesibles', async () => {
+  it('el reproductor no aparece si nadie ha puesto música', async () => {
     renderAt('#/c/srv-code/code-1');
     await screen.findByRole('log');
-    const player = screen.getByRole('region', { name: /reproductor de música/i });
-    expect(within(player).getByLabelText(/reproducir/i)).toBeDefined();
+    // Antes se montaba siempre y ocupaba una franja fija abajo en todas las
+    // pantallas. Ahora solo aparece cuando alguien pide música.
+    expect(screen.queryByRole('region', { name: /reproductor de música/i })).toBeNull();
+  });
+
+  it('al pulsar el icono de música aparece el reproductor con sus controles', async () => {
+    renderAt('#/c/srv-code/code-1');
+    await screen.findByRole('log');
+    fireEvent.click(screen.getByRole('button', { name: /reproductor de música/i }));
+    const player = await screen.findByRole('region', { name: /reproductor de música/i });
+    expect(within(player).getByLabelText(/reproducir|pausar/i)).toBeDefined();
     expect(within(player).getByLabelText(/pista siguiente/i)).toBeDefined();
     expect(within(player).getByLabelText(/volumen/i)).toBeDefined();
+    // Y se puede cerrar, que antes no había manera.
+    expect(within(player).getByLabelText(/cerrar reproductor/i)).toBeDefined();
   });
 });
