@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Search, Settings as SettingsIcon, Users, X } from 'lucide-react';
-import { actions, useAppState, unreadCount } from './store/store';
+import { actions, useAppState, unreadCount, getRemoteUserId, setMyRoleForSpace } from './store/store';
 import { navigate, routeSection, useRoute } from './store/router';
 import { useSocialState } from './store/social';
 import { initPerf } from './lib/perf';
@@ -13,6 +13,8 @@ import {
 } from './lib/backend';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
+import { MembersPanel } from './components/MembersPanel';
+import { fetchMyRole, type SpaceRole } from './lib/roles';
 import { ChannelView } from './components/ChannelView';
 import { DmView } from './components/DmView';
 import { HomeSidebar } from './components/HomeSidebar';
@@ -37,6 +39,7 @@ import { player } from './lib/audio';
 import { getSyncState, rememberAccount, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
 import { setVisibleConversation, startLiveMessages, stopLiveMessages } from './lib/liveMessages';
+import { setPresenceStatus, startPresence, stopPresence } from './lib/presence';
 
 const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 380;
@@ -55,6 +58,10 @@ export default function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  /** Panel de gestión de miembros y roles. */
+  const [rolesOpen, setRolesOpen] = useState(false);
+  /** Tu rol en el espacio activo. `null` mientras se resuelve o sin sesión. */
+  const [myRole, setMyRole] = useState<SpaceRole | null>(null);
   /**
    * Reproductor: oculto hasta que haya música.
    *
@@ -235,6 +242,70 @@ export default function App() {
     );
     void startLiveMessages(ids);
   }, [account, state.servers]);
+
+  /**
+   * Tu rol en el espacio abierto.
+   *
+   * Se pregunta a la base (`nx_role`), no se deduce del cliente. Es lo que
+   * decide si enseñar los botones de administrar: si alguien falsea esto en el
+   * navegador, las políticas de la base lo paran igual.
+   */
+  useEffect(() => {
+    const spaceId = activeServer?.isRemote ? activeServer.id : null;
+    const userId = getRemoteUserId();
+    if (!spaceId || !userId) {
+      setMyRole(null);
+      return;
+    }
+    let alive = true;
+    void fetchMyRole(spaceId, userId).then((role) => {
+      if (!alive) return;
+      setMyRole(role);
+      // Se cachea para que el store no deje crear canales sin permiso.
+      setMyRoleForSpace(spaceId, role);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeServer?.id, activeServer?.isRemote, rolesOpen, state.servers]);
+
+  /**
+   * Presencia real.
+   *
+   * Antes el «en línea» venía de un estado fijo: decía que estabas conectado
+   * aunque no hubiera cuenta. Ahora te anuncias en el canal de presencia y los
+   * demás te ven solo mientras la pestaña viva. Sin sesión no se anuncia nada.
+   */
+  useEffect(() => {
+    if (!account) {
+      void stopPresence();
+      return;
+    }
+    let stop: (() => void) | undefined;
+    let alive = true;
+
+    void startPresence(account.id, account.displayName).then((fn) => {
+      if (!alive) {
+        fn();
+        return;
+      }
+      stop = fn;
+      // Si ya estabas en otra pestaña al entrar, arranca en ausente.
+      void setPresenceStatus(document.visibilityState === 'visible' ? 'online' : 'idle');
+    });
+
+    // La pestaña oculta no es «desconectado»: sigues ahí, solo en ausente.
+    const onVisibility = () => {
+      void setPresenceStatus(document.visibilityState === 'visible' ? 'online' : 'idle');
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      stop?.();
+    };
+  }, [account]);
 
   // Qué canal está delante: si llega un mensaje ahí, no suena el aviso.
   useEffect(() => {
@@ -566,6 +637,8 @@ export default function App() {
           >
             <ChannelSidebar
               server={activeServer}
+              myRole={myRole}
+              onOpenMembers={() => setRolesOpen(true)}
               activeChannelId={resolvedChannel?.channel.id}
               onSelectChannel={goChannel}
               onOpenSettings={() => setSettingsOpen(true)}
@@ -672,6 +745,15 @@ export default function App() {
       )}
 
       {musicVisible && <MusicPlayer onClose={() => setMusicVisible(false)} />}
+
+      {rolesOpen && activeServer?.isRemote && (
+        <MembersPanel
+          spaceId={activeServer.id}
+          spaceName={activeServer.name}
+          myRole={myRole}
+          onClose={() => setRolesOpen(false)}
+        />
+      )}
 
       <SettingsOverlay
         isOpen={settingsOpen}

@@ -18,6 +18,7 @@ import { AvatarDecoration } from './AvatarDecoration';
 import { ContextMenu, useContextMenu, type ContextMenuItem } from './ContextMenu';
 import { Modal } from './ui/Modal';
 import { IconButton } from './ui/IconButton';
+import { ROLE_LABEL, type SpaceRole } from '../lib/roles';
 import userRowBg from '../../../img/user-row-bg.jpg';
 import { VoicePanel } from './voice/VoicePanel';
 import { createInvite, updateSpaceDescription } from '../lib/backend';
@@ -34,6 +35,10 @@ interface ChannelSidebarProps {
   unreadByChannel?: Record<string, number>;
   /** Nombre del perfil real. Antes estaba escrito "JohnDoe" a mano. */
   profileName?: string;
+  /** Tu rol en este espacio, resuelto contra la base. */
+  myRole?: SpaceRole | null;
+  /** Abre la gestión de miembros y roles. */
+  onOpenMembers?: () => void;
 }
 
 export function ChannelSidebar({
@@ -44,6 +49,8 @@ export function ChannelSidebar({
   onBack,
   unreadByChannel = {},
   profileName = '',
+  myRole = null,
+  onOpenMembers,
 }: ChannelSidebarProps) {
   /** Plegado por categoría, indexado por el nombre de la categoría. */
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -83,6 +90,9 @@ export function ChannelSidebar({
   };
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+  /** Aviso del diálogo de borrar: qué dijo el servidor cuando dijo que no. */
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<Channel | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Channel | null>(null);
@@ -136,6 +146,9 @@ export function ChannelSidebar({
       id: 'describe',
       label: 'Descripción del servidor',
       icon: Pencil,
+      // `nx_spaces_write` exige gestionar el espacio: a un miembro el
+      // formulario le fallaría siempre, así que no se le ofrece.
+      disabled: server.isRemote && !canManageChannels,
       onClick: () => {
         setDescribeOpen(true);
         setDescribeValue(server.description ?? '');
@@ -154,6 +167,9 @@ export function ChannelSidebar({
       id: 'edit',
       label: 'Editar canal',
       icon: Pencil,
+      // Oculto sin permiso: el servidor lo rechazaría igual, pero un botón que
+      // siempre falla no debería estar ahí.
+      disabled: !canCreateHere,
       onClick: () => {
         setRenameTarget(channel);
         setRenameValue(channel.name);
@@ -171,10 +187,30 @@ export function ChannelSidebar({
       label: 'Eliminar canal',
       icon: Trash2,
       danger: true,
-      disabled: server.channels.length <= 1,
-      onClick: () => setDeleteTarget(channel),
+      disabled: !canCreateHere || server.channels.length <= 1,
+      onClick: () => {
+        setDeleteError(null);
+        setDeleteTarget(channel);
+      },
     },
   ];
+
+  /**
+   * Quién puede tocar los canales.
+   *
+   * `canManageChannels` oculta los botones a los miembros, pero **no es la
+   * seguridad**: quien llame a la API a mano se topa con
+   * `nx_channels_write`, que comprueba lo mismo en el servidor. Se comprobó
+   * de verdad: un no-miembro borrando canales afecta a 0 filas.
+   */
+  const canManageChannels = myRole === 'owner' || myRole === 'admin';
+
+  /**
+   * En modo local no hay roles ni servidor que valide: si el espacio no vive en
+   * la base, sus canales son tuyos. Antes esto dejaba el «+» invisible en la
+   * demo, que parecía un fallo.
+   */
+  const canCreateHere = canManageChannels || !server.isRemote;
 
   const submitCreate = () => {
     const id = actions.createChannel(server.id, newName);
@@ -182,23 +218,42 @@ export function ChannelSidebar({
       onSelectChannel(id);
       setCreateOpen(false);
       setNewName('');
+    } else {
+      // Sin permiso, `createChannel` devuelve null: se avisa en vez de cerrar
+      // el diálogo como si hubiera funcionado.
+      setCreateError('No tienes permiso para crear canales en este espacio.');
     }
   };
 
   const submitRename = () => {
+    if (!canManageChannels) {
+      setRenameTarget(null);
+      return;
+    }
     if (renameTarget && renameValue.trim()) {
-      actions.renameChannel(server.id, renameTarget.id, renameValue);
+      // Si la base lo rechaza, el store deshace el cambio; aquí se avisa.
+      if (!actions.renameChannel(server.id, renameTarget.id, renameValue)) {
+        setCreateError('No tienes permiso para renombrar canales en este espacio.');
+      }
     }
     setRenameTarget(null);
   };
 
   const confirmDelete = () => {
     if (!deleteTarget) return;
-    actions.deleteChannel(server.id, deleteTarget.id);
+    if (!canManageChannels) {
+      setDeleteTarget(null);
+      return;
+    }
+    if (!actions.deleteChannel(server.id, deleteTarget.id)) {
+      setDeleteError('No tienes permiso para eliminar canales en este espacio.');
+      return;
+    }
     if (activeChannelId === deleteTarget.id) {
       const fallback = server.channels.find((c) => c.id !== deleteTarget.id && c.type === 'text');
       if (fallback) onSelectChannel(fallback.id);
     }
+    setDeleteError(null);
     setDeleteTarget(null);
   };
 
@@ -206,13 +261,37 @@ export function ChannelSidebar({
     <div className="w-full h-full bg-(--app-bg-2) flex flex-col border-r border-white/5">
       {/* Cabecera del servidor */}
       <div className="h-12 px-3 flex items-center justify-between border-b border-white/10 bg-(--app-bg-2)/90">
-        <div className="flex items-center gap-2 min-w-0">
+        {/*
+          El nombre era un texto con un chevron que no desplegaba nada: parecía
+          un menú y no lo era. Ahora abre la gestión de miembros y roles, que es
+          lo que de verdad hace falta desde aquí.
+        */}
+        <button
+          type="button"
+          onClick={onOpenMembers}
+          disabled={!server.isRemote || !onOpenMembers}
+          aria-label={`Miembros y roles de ${server.name}`}
+          className="flex items-center gap-2 min-w-0 rounded-md px-1.5 py-1 hover:bg-(--app-bg-3)/60 disabled:pointer-events-none transition-colors"
+        >
           <IconButton label="Volver a Inicio" size="sm" onClick={onBack} className="md:hidden">
             <ArrowLeft className="w-5 h-5" aria-hidden />
           </IconButton>
           <h1 className="font-semibold text-(--app-text) truncate text-sm">{server.name}</h1>
+          {myRole && (
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                myRole === 'owner'
+                  ? 'bg-[#F5B324]/15 text-[#F5B324]'
+                  : myRole === 'admin'
+                    ? 'bg-[#9D6BFF]/15 text-[#9D6BFF]'
+                    : 'bg-(--app-bg-3) text-(--app-text)/60'
+              }`}
+            >
+              {ROLE_LABEL[myRole]}
+            </span>
+          )}
           <ChevronDown className="w-4 h-4 text-(--app-text)/60 flex-shrink-0" aria-hidden />
-        </div>
+        </button>
         <IconButton label="Ajustes del servidor" size="sm" onClick={onOpenSettings}>
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
@@ -233,7 +312,14 @@ export function ChannelSidebar({
             label={group.label}
             collapsed={collapsedGroups[group.key] ?? false}
             onToggle={() => toggleGroup(group.key)}
-            onCreate={() => setCreateOpen(true)}
+            onCreate={
+              canCreateHere
+                ? () => {
+                    setCreateError(null);
+                    setCreateOpen(true);
+                  }
+                : null
+            }
             createLabel="Crear canal de texto"
           >
             {group.channels.map((channel) => (
@@ -452,6 +538,11 @@ export function ChannelSidebar({
           </>
         }
       >
+        {createError && (
+          <p role="alert" className="mb-3 text-sm text-[#ff8a8d]">
+            {createError}
+          </p>
+        )}
         <label htmlFor="new-channel" className="block text-xs font-semibold uppercase tracking-wide text-(--app-text)/70 mb-2">
           Nombre del canal
         </label>
@@ -510,13 +601,19 @@ export function ChannelSidebar({
       {/* Eliminar */}
       <Modal
         open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          setDeleteError(null);
+          setDeleteTarget(null);
+        }}
         title="Eliminar canal"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setDeleteTarget(null)}
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteTarget(null);
+              }}
               className="px-4 py-2 rounded-lg bg-(--app-bg-3) text-sm text-(--app-text) hover:bg-(--app-bg-4)"
             >
               Cancelar
@@ -535,6 +632,11 @@ export function ChannelSidebar({
           ¿Seguro que quieres eliminar <strong>#{deleteTarget?.name}</strong>? Se borrarán también sus
           mensajes. Esta acción no se puede deshacer.
         </p>
+        {deleteError && (
+          <p role="alert" className="mt-3 text-sm text-[#ff8a8d]">
+            {deleteError}
+          </p>
+        )}
       </Modal>
     </div>
   );
@@ -551,7 +653,8 @@ function ChannelGroup({
   label: string;
   collapsed: boolean;
   onToggle: () => void;
-  onCreate: () => void;
+  /** `null` = no puede crear en esta categoría: se oculta el «+». */
+  onCreate: (() => void) | null;
   createLabel: string;
   children: React.ReactNode;
 }) {
@@ -570,9 +673,16 @@ function ChannelGroup({
           />
           {label}
         </button>
-        <IconButton label={createLabel} size="sm" onClick={onCreate} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-          <Plus className="w-4 h-4" aria-hidden />
-        </IconButton>
+        {onCreate && (
+          <IconButton
+            label={createLabel}
+            size="sm"
+            onClick={onCreate}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Plus className="w-4 h-4" aria-hidden />
+          </IconButton>
+        )}
       </div>
       {!collapsed && <div>{children}</div>}
     </section>

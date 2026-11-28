@@ -750,6 +750,53 @@ export async function createChannelRemote(input: {
   });
 }
 
+/**
+ * Renombra un canal en la base.
+ *
+ * El nombre se cambia en local al instante (UI optimista), pero antes **no se
+ * guardaba**: recargabas y el canal volvía a llamarse como siempre. Ahora se
+ * escribe y, si la base lo rechaza, quien llama revierte.
+ *
+ * Devuelve `false` cuando la política no deja tocar esa fila: PostgREST no da
+ * error en ese caso, simplemente afecta a 0 filas.
+ */
+export async function renameChannelRemote(input: {
+  channelId: string;
+  name: string;
+}): Promise<BackendResult<boolean>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('nx_channels')
+    .update({ name: input.name })
+    .eq('id', input.channelId)
+    .select('id');
+
+  if (error) return fail(messageOf(error));
+  return ok(((data as unknown[] | null) ?? []).length > 0);
+}
+
+/**
+ * Borra un canal en la base.
+ *
+ * Mismo criterio que al renombrar: 0 filas significa «la política dijo que no»,
+ * no «ya estaba borrado».
+ */
+export async function deleteChannelRemote(channelId: string): Promise<BackendResult<boolean>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client
+    .from('nx_channels')
+    .delete()
+    .eq('id', channelId)
+    .select('id');
+
+  if (error) return fail(messageOf(error));
+  return ok(((data as unknown[] | null) ?? []).length > 0);
+}
+
 export async function fetchChannels(spaceId: string): Promise<BackendResult<RemoteChannel[]>> {
   const client = await getClient();
   if (!client) return fail('Modo local');

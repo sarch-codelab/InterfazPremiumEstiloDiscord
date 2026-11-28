@@ -116,7 +116,13 @@ function loadTrack(index: number, autoplay: boolean) {
     playing: autoplay,
   });
   if (autoplay) {
-    void el.play().catch(() => patch({ playing: false }));
+    // En jsdom (y en navegadores viejos) `play()` puede no devolver promesa:
+    // sin este envoltorio, el `.catch` revienta y tumba la prueba entera.
+    try {
+      void Promise.resolve(el.play()).catch(() => patch({ playing: false }));
+    } catch {
+      patch({ playing: false });
+    }
   }
 }
 

@@ -1020,3 +1020,141 @@ alter table public.nx_channels
 
 comment on column public.nx_channels.category is
   'Nombre de la categoría que agrupa el canal. NULL = sin categoría.';
+
+-- ---------------------------------------------------------------------------
+-- 17. ROLES DE VERDAD: quién manda en qué espacio
+--
+-- `nx_members.role` existía desde el principio y no lo usaba nadie: ni la
+-- interfaz sabía tu rol, ni el servidor comprobaba nada. Y peor, las políticas
+-- de canales usan `for all ... using (dueño)` **sin `with check`**, así que
+-- cualquier miembro podía escribir en cualquier columna y, sobre todo, no
+-- había ninguna comprobación de que un «admin» no fuese cualquiera.
+--
+-- Aquí se centraliza: una función por pregunta y todas las políticas pasan por
+-- ellas. Nunca comparar `role` a mano en el cliente: el cliente no decide.
+-- ---------------------------------------------------------------------------
+
+/**
+ * Rol de un usuario en un espacio, o null si no es miembro.
+ *
+ * `owner` de `nx_spaces.owner_id` manda sobre `nx_members.role`: si alguien
+ * quedó como miembro sin rol y es el dueño, sigue siendo dueño.
+ */
+create or replace function public.nx_role(p_space uuid, p_user uuid)
+returns text
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select case
+    when exists (select 1 from public.nx_spaces s where s.id = p_space and s.owner_id = p_user)
+      then 'owner'
+    else (
+      select m.role from public.nx_members m
+      where m.space_id = p_space and m.user_id = p_user
+    )
+  end;
+$$;
+
+/** ¿Puede administrar el espacio? Dueño y admin sí; miembro no. */
+create or replace function public.nx_can_manage(p_space uuid, p_user uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select coalesce(public.nx_role(p_space, p_user) in ('owner', 'admin'), false);
+$$;
+
+/** Solo el dueño puede nombrar admins o borrar el espacio. */
+create or replace function public.nx_is_owner(p_space uuid, p_user uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select coalesce(public.nx_role(p_space, p_user) = 'owner', false);
+$$;
+
+revoke all on function public.nx_role(uuid, uuid) from public;
+revoke all on function public.nx_can_manage(uuid, uuid) from public;
+revoke all on function public.nx_is_owner(uuid, uuid) from public;
+grant execute on function public.nx_role(uuid, uuid) to authenticated;
+grant execute on function public.nx_can_manage(uuid, uuid) to authenticated;
+grant execute on function public.nx_is_owner(uuid, uuid) to authenticated;
+
+-- Canales: los gestionan dueño y admins. Antes solo el dueño, y con `for all`
+-- sin `with check`: cualquier fila que pasara el filtro podía cambiar de
+-- `space_id`, es decir, mover un canal a otro espacio.
+drop policy if exists nx_channels_write on public.nx_channels;
+create policy nx_channels_write on public.nx_channels
+  for all
+  using (public.nx_can_manage(space_id, auth.uid()))
+  with check (public.nx_can_manage(space_id, auth.uid()));
+
+-- Espacio: el dueño lo edita y lo borra; los admins solo lo editan.
+drop policy if exists nx_spaces_write on public.nx_spaces;
+create policy nx_spaces_write on public.nx_spaces
+  for update
+  using (public.nx_can_manage(id, auth.uid()))
+  with check (public.nx_can_manage(id, auth.uid()));
+
+drop policy if exists nx_spaces_delete on public.nx_spaces;
+create policy nx_spaces_delete on public.nx_spaces
+  for delete using (public.nx_is_owner(id, auth.uid()));
+
+-- Miembros: el equipo ve a todos, no solo el dueño.
+drop policy if exists nx_members_read on public.nx_members;
+create policy nx_members_read on public.nx_members
+  for select using (
+    user_id = auth.uid()
+    or public.nx_can_manage(space_id, auth.uid())
+    -- Cualquiera que comparta el espacio ve el equipo: para eso está la lista.
+    or public.nx_is_space_member(space_id, auth.uid())
+  );
+
+-- Cambiar el rol de alguien: solo el dueño, y nunca a sí mismo (evita
+-- quedarse sin dueño por accidente). El rol del dueño lo fija `owner_id`.
+drop policy if exists nx_members_role_update on public.nx_members;
+create policy nx_members_role_update on public.nx_members
+  for update
+  using (
+    public.nx_is_owner(space_id, auth.uid())
+    and user_id <> auth.uid()
+    and role <> 'owner'
+  )
+  with check (
+    public.nx_is_owner(space_id, auth.uid())
+    and role in ('admin', 'member')
+  );
+
+-- Salirse uno mismo: permitido, salvo el propietario (el espacio quedaría
+-- huérfano y sin nadie que pueda administrarlo). Se redefine aquí porque la
+-- versión de arriba permitía al dueño borrar su propia fila.
+drop policy if exists nx_members_self_delete on public.nx_members;
+create policy nx_members_self_delete on public.nx_members
+  for delete using (user_id = auth.uid() and role <> 'owner');
+
+-- Expulsar: el propietario a cualquiera menos a sí mismo; un administrador
+-- solo a miembros normales. Nunca a otro admin: si no, dos admins podrían
+-- turnarse para vaciar el equipo.
+drop policy if exists nx_members_kick on public.nx_members;
+create policy nx_members_kick on public.nx_members
+  for delete using (
+    role <> 'owner'
+    and not public.nx_is_owner(space_id, user_id)
+    and (
+      public.nx_is_owner(space_id, auth.uid())
+      or (public.nx_role(space_id, auth.uid()) = 'admin' and role = 'member')
+    )
+  );
+
+-- Un admin no puede ascender a nadie a owner: `owner` se fija en `owner_id`.
+drop policy if exists nx_members_admin_no_owner on public.nx_members;
+create policy nx_members_admin_no_owner on public.nx_members
+  as restrictive
+  for update
+  with check (role in ('admin', 'member'));

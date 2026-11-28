@@ -6,10 +6,13 @@ import { pushMessage } from '../lib/sync';
 import {
   createChannelRemote,
   createSpace,
+  deleteChannelRemote,
   deleteRemoteMessage,
   editRemoteMessage,
+  renameChannelRemote,
 } from '../lib/backend';
 import { isBackendConfigured } from '../lib/supabaseClient';
+import { canManage as canManageSpace } from '../lib/roles';
 
 /* -------------------------------------------------------------------------- */
 /* Persistencia segura (localStorage puede fallar en modo privado o con       */
@@ -30,6 +33,18 @@ export function safeSetItem(key: string, value: string): void {
   } catch {
     /* cuota llena o almacenamiento bloqueado: se ignora */
   }
+}
+
+/** Cambia el nombre de un canal ya pintado (para deshacer si falla). */
+function setChannelName(serverId: string, channelId: string, name: string): void {
+  setState((s) => ({
+    ...s,
+    servers: s.servers.map((srv) =>
+      srv.id === serverId
+        ? { ...srv, channels: srv.channels.map((c) => (c.id === channelId ? { ...c, name } : c)) }
+        : srv,
+    ),
+  }));
 }
 
 function loadState(): AppState {
@@ -139,6 +154,26 @@ export function setRemoteUserId(id: string | null): void {
 
 export function getRemoteUserId(): string | null {
   return currentRemoteUserId;
+}
+
+/**
+ * Tu rol por espacio, cacheado en memoria.
+ *
+ * Lo fija la app al resolverlo (`fetchMyRole`) y lo lee el store para no dejar
+ * crear canales en un espacio donde no puedes. **No es seguridad**: el servidor
+ * comprueba lo mismo en `nx_channels_write`.
+ */
+const myRoleCache = new Map<string, SpaceRoleLike>();
+
+export type SpaceRoleLike = 'owner' | 'admin' | 'member';
+
+export function setMyRoleForSpace(spaceId: string, role: SpaceRoleLike | null): void {
+  if (role) myRoleCache.set(spaceId, role);
+  else myRoleCache.delete(spaceId);
+}
+
+export function getMyRoleForSpace(spaceId: string): SpaceRoleLike | null {
+  return myRoleCache.get(spaceId) ?? null;
 }
 
 /**
@@ -469,6 +504,26 @@ export const actions = {
     // Si el servidor vive en la base, el canal también tiene que vivir ahí: un
     // canal solo local no recibe mensajes de nadie más.
     const server = state.servers.find((srv) => srv.id === serverId);
+
+    /*
+     * Sin permiso, se revierte y se devuelve `null`.
+     *
+     * Antes se devolvía siempre el id local, así que la interfaz decía "creado"
+     * y el canal desaparecía al recargar porque en la base nunca llegó a
+     * existir. Lo que no está en la base no ha pasado.
+     */
+    if (server?.isRemote && hasBackendSession() && !canManageSpace(getMyRoleForSpace(serverId))) {
+      setState((s) => ({
+        ...s,
+        servers: s.servers.map((srv) =>
+          srv.id === serverId
+            ? { ...srv, channels: srv.channels.filter((c) => c.id !== id) }
+            : srv,
+        ),
+      }));
+      return null;
+    }
+
     if (server?.isRemote && hasBackendSession()) {
       void createChannelRemote({ spaceId: serverId, name: clean, kind: type }).then((result) => {
         if (!result.ok) {
@@ -502,13 +557,26 @@ export const actions = {
     return id;
   },
 
-  renameChannel(serverId: string, channelId: string, name: string) {
+  /**
+   * Renombra un canal. Devuelve `false` si no se pudo.
+   *
+   * Antes solo se cambiaba en pantalla: recargabas y el canal se llamaba otra
+   * vez como siempre, porque en la base no se escribía nada. Ahora se guarda, y
+   * si la base lo rechaza se deshace el cambio en vez de mentir.
+   */
+  renameChannel(serverId: string, channelId: string, name: string): boolean {
     const clean = name
       .trim()
       .toLowerCase()
       .replace(/\s+/g, '-')
       .replace(/[^a-z0-9-_áéíóúñ]/g, '');
-    if (!clean) return;
+    if (!clean) return false;
+
+    const server = getState().servers.find((srv) => srv.id === serverId);
+    const target = server?.channels.find((c) => c.id === channelId);
+    if (!target) return false;
+    const before = target.name;
+
     setState((s) => ({
       ...s,
       servers: s.servers.map((srv) =>
@@ -520,9 +588,38 @@ export const actions = {
           : srv,
       ),
     }));
+
+    if (server?.isRemote && hasBackendSession()) {
+      if (!canManageSpace(getMyRoleForSpace(serverId))) {
+        setChannelName(serverId, channelId, before);
+        return false;
+      }
+      void renameChannelRemote({ channelId, name: clean }).then((result) => {
+        if (!result.ok || !result.data) setChannelName(serverId, channelId, before);
+      });
+    }
+    return true;
   },
 
-  deleteChannel(serverId: string, channelId: string) {
+  /**
+   * Borra un canal. Devuelve `false` si no se pudo.
+   *
+   * Igual que al renombrar: antes desaparecía de la pantalla y seguía en la
+   * base, así que al recargar volvía. Los mensajes se guardan para poder
+   * devolverlos si el servidor dice que no.
+   */
+  deleteChannel(serverId: string, channelId: string): boolean {
+    const server = getState().servers.find((srv) => srv.id === serverId);
+    const target = server?.channels.find((c) => c.id === channelId);
+    if (!server || !target) return false;
+
+    if (server.isRemote && hasBackendSession() && !canManageSpace(getMyRoleForSpace(serverId))) {
+      return false;
+    }
+
+    const removedAt = server.channels.findIndex((c) => c.id === channelId);
+    const savedMessages = getState().messages[channelId];
+
     setState((s) => {
       const messages = { ...s.messages };
       delete messages[channelId];
@@ -536,6 +633,24 @@ export const actions = {
         ),
       };
     });
+
+    if (server.isRemote && hasBackendSession()) {
+      void deleteChannelRemote(channelId).then((result) => {
+        if (result.ok && result.data) return;
+        // Vuelve a su sitio, con sus mensajes.
+        setState((s) => ({
+          ...s,
+          messages: savedMessages ? { ...s.messages, [channelId]: savedMessages } : s.messages,
+          servers: s.servers.map((srv) => {
+            if (srv.id !== serverId || srv.channels.some((c) => c.id === channelId)) return srv;
+            const channels = [...srv.channels];
+            channels.splice(Math.max(0, removedAt), 0, target);
+            return { ...srv, channels };
+          }),
+        }));
+      });
+    }
+    return true;
   },
 
   /**
