@@ -46,8 +46,43 @@ if (existsSync(rootIndex)) {
 }
 
 // 2. La landing ocupa la raíz.
-copyFileSync(landingSrc, join(dist, 'index.html'));
-copyFileSync(landingSrc, join(dist, 'landing.html'));
+//
+// Antes de copiarla se rellena el wordmark. El SVG del logo vive en un solo
+// sitio (`src/assets/brand/wordmark.svg`) y aquí se incrusta en la landing.
+// Tener el trazado pegado a mano en el HTML fue justo el fallo anterior: el
+// archivo se regeneró bien, la copia manual se quedó con el trazado viejo
+// (invertido) y el sitio siguió mostrando el logo roto sin que ningún test lo
+// viera. Inyectarlo quita la posibilidad de que se desincronicen.
+function injectWordmark(html) {
+  const svgPath = join(root, 'src', 'assets', 'brand', 'wordmark.svg');
+  if (!existsSync(svgPath)) throw new Error('falta src/assets/brand/wordmark.svg');
+
+  // Se descarta la cabecera <svg ...> del archivo y se reconstruye con la
+  // clase y el tamaño que usa la landing. El resto (paths) se copia literal.
+  const inner = readFileSync(svgPath, 'utf8')
+    .replace(/^[\s\S]*?<svg[^>]*>/, '')
+    .replace(/<\/svg>[\s\S]*$/, '')
+    .replace(/<title>.*?<\/title>/s, '')
+    .trim();
+
+  let out = html;
+  for (const [marker, cls] of [
+    ['WORDMARK:brand-wordmark', 'brand-wordmark'],
+    ['WORDMARK:foot-wordmark', 'foot-wordmark'],
+  ]) {
+    const tag = `<!--${marker}-->`;
+    if (!out.includes(tag)) throw new Error(`la landing perdió el marcador ${tag}`);
+    out = out.replace(
+      tag,
+      `<svg class="${cls}" viewBox="0 0 1200 164" role="img" aria-label="RYVAK" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`,
+    );
+  }
+  return out;
+}
+
+const landingHtml = injectWordmark(readFileSync(landingSrc, 'utf8'));
+writeFileSync(join(dist, 'index.html'), landingHtml);
+writeFileSync(join(dist, 'landing.html'), landingHtml);
 
 // 3. Aviso si la landing referencia algo que no se copió.
 const landing = readFileSync(join(dist, 'index.html'), 'utf8');

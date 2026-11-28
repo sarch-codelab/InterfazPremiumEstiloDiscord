@@ -11,6 +11,8 @@ function renderApp(hash = '#/') {
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear();
+    // La app arranca por `#/auth`; aquí ya se ha decidido entrar.
+    localStorage.setItem('ryvak:entry-decided', '1');
     actions.resetAll();
     window.location.hash = '#/';
   });

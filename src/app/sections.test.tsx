@@ -5,6 +5,8 @@ import { resetSocialForTests } from './store/social';
 
 beforeEach(() => {
   localStorage.clear();
+    // La app arranca por `#/auth`; aquí ya se ha decidido entrar.
+    localStorage.setItem('ryvak:entry-decided', '1');
   resetSocialForTests();
   window.location.hash = '#/';
 });

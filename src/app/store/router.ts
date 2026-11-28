@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
  *   #/perfil                  -> Perfil de jugador
  *   #/seguridad               -> Centro de seguridad
  *   #/rendimiento             -> Panel de rendimiento
+ *   #/auth                    -> Entrar o crear cuenta
  *
  * Se usa hash y no History API porque así funciona también con
  * `file://` (el preview.html autónomo) sin necesidad de servidor.
@@ -21,6 +22,7 @@ import { useEffect, useState } from 'react';
 export type SectionName = 'lfg' | 'tournaments' | 'profile' | 'safety' | 'perf';
 
 export type Route =
+  | { name: 'auth' }
   | { name: 'home' }
   | { name: 'dm'; conversationId: string }
   | { name: 'channel'; serverId: string; channelId?: string }
@@ -40,6 +42,8 @@ export function parseHash(hash: string): Route {
   const parts = path.split('/').filter(Boolean);
 
   if (parts.length === 0) return { name: 'home' };
+
+  if (parts[0] === 'auth') return { name: 'auth' };
 
   if (parts[0] === 'dm' && parts[1]) {
     return { name: 'dm', conversationId: decodeURIComponent(parts[1]) };
@@ -79,6 +83,8 @@ export function parseHash(hash: string): Route {
 
 export function routeToHash(route: Route): string {
   switch (route.name) {
+    case 'auth':
+      return '#/auth';
     case 'home':
       return '#/';
     case 'dm':

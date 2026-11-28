@@ -139,8 +139,15 @@ export async function signInWithEmail(
   return ok(mapUser(data.user));
 }
 
+/**
+ * Acceso con proveedor externo.
+ *
+ * El tipo solo admite `discord`: es una decisión del producto, no una omisión.
+ * Dejar `'google' | 'github'` aquí permitía reintroducir botones que se
+ * retiraron a propósito sin que nada avisara.
+ */
 export async function signInWithProvider(
-  provider: 'google' | 'discord' | 'github',
+  provider: 'discord',
 ): Promise<BackendResult<{ redirect: true }>> {
   if (!isBackendConfigured()) return fail('Backend no configurado');
   const client = await getClient();

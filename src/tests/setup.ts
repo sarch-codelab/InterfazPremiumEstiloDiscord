@@ -15,6 +15,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 beforeEach(() => {
   vi.stubEnv('VITE_SUPABASE_URL', '');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+  localStorage.setItem('ryvak:entry-decided', '1');
 });
 
 afterEach(() => {
@@ -50,4 +51,9 @@ window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 
 afterEach(() => {
   localStorage.clear();
+  // La app arranca por `#/auth` en la primera visita. Se deja la marca puesta
+  // para el siguiente test: el `localStorage.clear()` de arriba borra lo que
+  // haya dejado el test anterior, y el que prueba la pantalla de acceso la
+  // quita a propósito antes de montar.
+  localStorage.setItem('ryvak:entry-decided', '1');
 });

@@ -91,7 +91,7 @@ export function AuthDialog({ onClose, onAuthenticated }: AuthDialogProps) {
    * un botón que ignora el clic parece roto y no lo está, simplemente falta
    * la pieza del servidor.
    */
-  const provider = async (p: 'google' | 'discord') => {
+  const provider = async (p: 'discord') => {
     setError(null);
     if (!configured) {
       setError(
