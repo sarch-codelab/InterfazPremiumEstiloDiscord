@@ -36,6 +36,7 @@ import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import {
   fetchImageAsFile,
   looksLikeUrl,
+  MAX_PROFILE_BYTES,
   resolveImageUrl,
   resolveLinkImage,
   saveProfile as saveProfileRemote,
@@ -91,7 +92,8 @@ async function clearAppCache(): Promise<void> {
   }
 }
 
-const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
+// Un solo número para la pantalla y para la subida: antes decían 3 y 8.
+const MAX_IMAGE_BYTES = MAX_PROFILE_BYTES;
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /**
@@ -396,15 +398,29 @@ export function SettingsOverlay({
         setLinkError(resolved.error);
         return;
       }
-      const file = await fetchImageAsFile(resolved.url, 'banner');
-      if (!file) {
+      const downloaded = await fetchImageAsFile(resolved.url, 'banner');
+      if (!downloaded) {
         setLinkError(
           'La imagen no se deja descargar desde otro sitio. Prueba a guardarla y subirla como archivo.',
         );
         return;
       }
-      await changePhoto(file, 'banner');
+      await changePhoto(downloaded.file, 'banner');
       setBannerLink('');
+      if (downloaded.reduced) {
+        /*
+         * Se dice, no se calla.
+         *
+         * El proxy solo reduce cuando el original no cabe en el perfil, y al
+         * reducir un GIF se pierde el movimiento. Sin este aviso el usuario ve
+         * su GIF quieto y no entiende por qué.
+         */
+        setLinkError(
+          downloaded.file.type === 'image/gif'
+            ? 'El GIF pesaba demasiado para tu perfil, así que se guardó el primer fotograma. Para conservar el movimiento, prueba con uno de menos de 3 MB.'
+            : 'La imagen pesaba demasiado para tu perfil y se guardó reducida.',
+        );
+      }
     } finally {
       setLinkBusy(false);
     }
@@ -594,6 +610,44 @@ export function SettingsOverlay({
                     </div>
                   </div>
 
+                  <div className="p-4">
+                    <div className="flex items-end gap-4 -mt-14 mb-4">
+                      <div className="relative">
+                        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-(--app-bg-2) bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-2xl font-bold text-white">
+                          {state.profile.avatar ? (
+                            <img src={state.profile.avatar} alt="Tu avatar" className="w-full h-full object-cover" />
+                          ) : (
+                            <span aria-hidden>{state.profile.name.slice(0, 2).toUpperCase()}</span>
+                          )}
+                        </div>
+                        <label className="absolute inset-0 rounded-full bg-black/60 opacity-0 hover:opacity-100 focus-within:opacity-100 flex items-center justify-center cursor-pointer transition-opacity">
+                          <span className="text-[10px] text-white font-semibold">Cambiar</span>
+                          <input
+                            type="file"
+                            accept={ACCEPTED_TYPES.join(',')}
+                            className="sr-only"
+                            aria-label="Cambiar avatar"
+                            disabled={photoBusy !== null}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void changePhoto(file, 'avatar');
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {state.profile.avatar && (
+                        <button
+                          type="button"
+                          onClick={() => void removePhoto('avatar')}
+                          disabled={photoBusy !== null}
+                          className="mb-2 text-xs px-2 py-1 rounded bg-(--app-bg-3) disabled:opacity-60 text-(--app-text)/80 hover:bg-(--app-bg-4) flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" aria-hidden /> Quitar avatar
+                        </button>
+                      )}
+                    </div>
+
                   {/*
                     Banner por enlace.
 
@@ -602,7 +656,7 @@ export function SettingsOverlay({
                     pin, un GIF de Tenor, una imagen de Imgur. Se pega el enlace
                     y se resuelve en el servidor. Discord no tiene esto.
                   */}
-                  <div className="px-4 pt-3">
+                  <div className="mb-4">
                     <label
                       htmlFor="banner-link"
                       className="block text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5"
@@ -647,43 +701,6 @@ export function SettingsOverlay({
                     </p>
                   </div>
 
-                  <div className="p-4">
-                    <div className="flex items-end gap-4 -mt-14 mb-4">
-                      <div className="relative">
-                        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-(--app-bg-2) bg-gradient-to-br from-[#7C3AED] to-[#A3F51E] flex items-center justify-center text-2xl font-bold text-white">
-                          {state.profile.avatar ? (
-                            <img src={state.profile.avatar} alt="Tu avatar" className="w-full h-full object-cover" />
-                          ) : (
-                            <span aria-hidden>{state.profile.name.slice(0, 2).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <label className="absolute inset-0 rounded-full bg-black/60 opacity-0 hover:opacity-100 focus-within:opacity-100 flex items-center justify-center cursor-pointer transition-opacity">
-                          <span className="text-[10px] text-white font-semibold">Cambiar</span>
-                          <input
-                            type="file"
-                            accept={ACCEPTED_TYPES.join(',')}
-                            className="sr-only"
-                            aria-label="Cambiar avatar"
-                            disabled={photoBusy !== null}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) void changePhoto(file, 'avatar');
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                      </div>
-                      {state.profile.avatar && (
-                        <button
-                          type="button"
-                          onClick={() => void removePhoto('avatar')}
-                          disabled={photoBusy !== null}
-                          className="mb-2 text-xs px-2 py-1 rounded bg-(--app-bg-3) disabled:opacity-60 text-(--app-text)/80 hover:bg-(--app-bg-4) flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3 h-3" aria-hidden /> Quitar avatar
-                        </button>
-                      )}
-                    </div>
 
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
