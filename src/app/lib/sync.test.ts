@@ -218,6 +218,50 @@ describe('espacios que no son tuyos', () => {
     expect(store.getState().servers).toEqual([]);
   });
 
+  it('si la consulta falla, no queda el espacio viejo en pantalla', async () => {
+    const store = await import('../store/store');
+    const { pullAll } = await import('./sync');
+
+    store.setBackendSession(true);
+    store.actions.resetAll({ demo: false });
+    // Un espacio de un ensayo anterior, guardado en el navegador.
+    store.mergeRemote({
+      servers: [
+        {
+          id: 'viejo',
+          name: 'Espacio viejo',
+          slug: 'viejo',
+          icon: 'E',
+          accent: '#7C3AED',
+          isPublic: false,
+          ownerId: 'otro',
+          description: null,
+        } as never,
+      ],
+      ownerId: 'otro',
+    });
+    expect(store.getState().servers).toHaveLength(1);
+
+    currentSession.mockResolvedValue({
+      id: 'ad86834e',
+      displayName: 'elsanchezok',
+      handle: 'elsanchezok',
+      avatarUrl: null,
+    });
+    remoteProfile.mockResolvedValue({ ok: false, error: 'Sin perfil' });
+    fetchSpaces.mockResolvedValue({ ok: false, error: 'network' });
+
+    await pullAll();
+
+    // Ni el viejo ni uno inventado: la lista queda vacía y hay un motivo que
+    // la interfaz puede explicar. Antes se quedaba el viejo y parecía que
+    // seguías dentro de un espacio ajeno.
+    expect(store.getState().servers).toEqual([]);
+    const sync = await import('./sync');
+    expect(sync.getSyncState().state).toBe('error');
+    expect(sync.getSyncState().detail).toBeTruthy();
+  });
+
   it('si se puede crear, se crea y se entra con su espacio', async () => {
     const store = await import('../store/store');
     const { pullAll } = await import('./sync');

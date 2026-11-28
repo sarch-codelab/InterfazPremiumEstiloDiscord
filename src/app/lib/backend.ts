@@ -434,17 +434,28 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
     owner_id: string | null;
   }[];
 
-  let mine = all;
-  if (session) {
-    // Quién es miembro se guarda en otra tabla; se pide solo de los espacios
-    // que la lectura dejó ver, que ya viene recortado por RLS.
-    const { data: rows } = await client
-      .from('nx_members')
-      .select('space_id')
-      .eq('user_id', session.id);
-    const memberOf = new Set((rows ?? []).map((r) => (r as { space_id: string }).space_id));
-    mine = all.filter((row) => memberOf.has(row.id) || row.owner_id === session.id);
-  }
+  /*
+   * Sin sesión, ninguno.
+   *
+   * RLS deja leer los espacios públicos (`is_public`), y la pantalla inicial
+   * ofrece crearse el suyo: si la sesión falla un instante y aquí se devolviera
+   * `all`, se entraría en el espacio público de otra persona con su nombre y
+   * sus canales. Es exactamente el «entré con Discord y estoy dentro de un
+   * espacio vacío que no es mío». Ante la duda, nada.
+   */
+  if (!session) return ok([]);
+
+  // Quién es miembro se guarda en otra tabla; se pide solo de los espacios que
+  // la lectura dejó ver, que ya viene recortado por RLS.
+  const { data: rows, error: membersError } = await client
+    .from('nx_members')
+    .select('space_id')
+    .eq('user_id', session.id);
+  // Si no se sabe de qué espacios eres miembro, no se inventa una lista: con
+  // `memberOf` vacío te quedarían solo los que posees, o ninguno.
+  if (membersError) return fail(messageOf(membersError));
+  const memberOf = new Set((rows ?? []).map((r) => (r as { space_id: string }).space_id));
+  const mine = all.filter((row) => memberOf.has(row.id) || row.owner_id === session.id);
   return ok(
     mine.map((row) => ({
       id: row.id,

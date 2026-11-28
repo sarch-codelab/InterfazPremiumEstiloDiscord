@@ -141,6 +141,16 @@ export async function pullAll(): Promise<boolean> {
     const spacesResult = await fetchSpaces();
 
     if (!spacesResult.ok) {
+      /*
+       * Si no se pudo preguntar, no se enseña nada.
+       *
+       * Dejar el estado anterior aquí es lo que produjo la pantalla del
+       * pantallazo: el navegador guardaba el espacio de un ensayo anterior y,
+       * al fallar la consulta, seguía en el menú —con sus canales y su chat—
+       * como si siguieras dentro. Mejor decir «no se pudo cargar» que fingir
+       * que estás en un espacio que no es tuyo.
+       */
+      mergeRemote({ servers: [], ownerId: cachedAccount?.id ?? null });
       set('error', spacesResult.error);
       return false;
     }
