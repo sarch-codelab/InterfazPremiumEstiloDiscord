@@ -419,6 +419,18 @@ export default function App() {
   // un instante y luego saltaría al login (o al revés, delatando el estado).
   const needsAuth = sessionResolved && !account;
 
+  /**
+   * Sin sesión, la URL tiene que decir `#/auth`.
+   *
+   * Antes se pintaba el login con la barra en `#/`: parecía que la app te
+   * llevaba al inicio sin dejar entrar, y al recargar se perdía la intención.
+   * Va en un efecto y no en el render porque navegar es un efecto secundario.
+   */
+  useEffect(() => {
+    if (!sessionResolved || account) return;
+    if (route.name !== 'auth') navigate({ name: 'auth' });
+  }, [sessionResolved, account, route.name]);
+
   if (!sessionResolved || needsAuth || route.name === 'auth') {
     // Con sesión abierta, `#/auth` no tiene sentido: se manda al inicio.
     if (sessionResolved && account && route.name === 'auth') {
@@ -470,7 +482,7 @@ export default function App() {
         {showHomeSidebar && (
           <div
             className="flex-shrink-0 h-full"
-            style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}
+            style={{ width: isMobile ? 'calc(100vw - 56px)' : sidebarWidth }}
           >
             <HomeSidebar
               dms={state.dms}
@@ -485,7 +497,7 @@ export default function App() {
         )}
 
         {showChannelSidebar && activeServer && (
-          <div className="flex-shrink-0 h-full flex" style={{ width: isMobile ? 'calc(100vw - 72px)' : sidebarWidth }}>
+          <div className="flex-shrink-0 h-full flex" style={{ width: isMobile ? 'calc(100vw - 56px)' : sidebarWidth }}>
             <ChannelSidebar
               server={activeServer}
               activeChannelId={resolvedChannel?.channel.id}
@@ -545,14 +557,16 @@ export default function App() {
         )}
 
         {/* Panel de usuario (escritorio) */}
-        <UserPanel onOpenSettings={() => setSettingsOpen(true)} width={72 + sidebarWidth} />
+        {/* El rail mide 56 en móvil y 72 en escritorio: el panel tiene que
+            empezar justo donde acaba, no en una cifra fija. */}
+        <UserPanel onOpenSettings={() => setSettingsOpen(true)} width={(isMobile ? 56 : 72) + sidebarWidth} />
       </div>
 
       {/* Barra de acciones móvil */}
       {isMobile && (
         <nav
           aria-label="Navegación rápida"
-          className="h-12 flex items-center justify-between px-2 bg-(--app-bg-2) border-t border-white/10 md:hidden"
+          className="h-12 flex items-center gap-1 px-1.5 bg-(--app-bg-2) border-t border-white/10 md:hidden"
         >
           <IconButton
             label={mobileSidebarOpen ? 'Cerrar lista' : 'Abrir lista'}
@@ -561,7 +575,7 @@ export default function App() {
           >
             <Menu className="w-5 h-5" aria-hidden />
           </IconButton>
-          <span className="text-xs text-(--app-text)/60 truncate">
+          <span className="flex-1 min-w-0 text-center text-[11px] text-(--app-text)/60 truncate">
             {resolvedDm?.user.name ??
               (resolvedChannel
                 ? `#${resolvedChannel.channel.name}`
@@ -569,7 +583,7 @@ export default function App() {
                     section ?? 'lfg'
                   ] ?? 'Inicio')}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 flex-shrink-0">
             {route.name === 'channel' && (
               <IconButton label="Lista de miembros" active={membersOpen} onClick={() => setMembersOpen((v) => !v)}>
                 <Users className="w-5 h-5" aria-hidden />
