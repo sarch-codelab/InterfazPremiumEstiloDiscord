@@ -822,8 +822,18 @@ export function SettingsOverlay({
                       <p className="text-sm text-(--app-text)/80 mb-1">
                         Sesión iniciada como <strong className="text-(--app-text)">{account.displayName}</strong>
                       </p>
-                      <p className="text-xs text-(--app-text)/55 mb-4">
+                      <p className="text-xs text-(--app-text)/55 mb-3">
                         {account.email} · @{account.handle}
+                      </p>
+                      {/*
+                        Aquí se venía a preguntar por qué «no trajo nada de
+                        Discord». La respuesta, en el sitio donde se busca: con
+                        Discord entra tu identidad, no tu contenido.
+                      */}
+                      <p className="text-[11px] text-(--app-text)/45 leading-relaxed mb-4">
+                        De Discord se usa tu nombre, tu @ y tu foto. Tus servidores, canales y
+                        mensajes de Discord no se copian aquí — la API de Discord no los da con
+                        el permiso de inicio de sesión.
                       </p>
                       <button
                         type="button"
