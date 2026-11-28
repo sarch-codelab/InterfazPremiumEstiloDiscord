@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_VOICE_PREFS,
   VoiceEngine,
+  isTurnConfigured,
   isVoiceSupported,
   listAudioInputs,
   type AudioDeviceOption,
@@ -26,6 +27,7 @@ import { isBackendConfigured } from '../../lib/supabaseClient';
 import { isSfuConfigured, type SfuPeerInfo } from '../../lib/sfu';
 import {
   leaveVoicePresence,
+  listVoicePresence,
   subscribeVoiceSignals,
   upsertVoicePresence,
   sendVoiceSignal,
@@ -94,30 +96,68 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
     engine.setPrefs(prefs);
 
     void (async () => {
-      const ok = await engine.startMicrophone();
-      if (!ok) return;
-      setDevices(await listAudioInputs());
+      // `join` ya pide el micrófono. Volver a llamarlo aquí encendía dos veces
+      // el dispositivo y dejaba el primero huérfano.
+      // La presencia va antes de anunciarse: el que entra tiene que encontrar
+      // ya a los demás en la lista, o su aviso de entrada no le llega a nadie.
       if (remote) {
-        await engine.join({
+        await upsertVoicePresence({
           roomId,
           userId: OWN_USER_ID,
           display: displayName,
-          sendSignal: (signal) => {
-            void sendVoiceSignal({
-              roomId: signal.roomId,
-              fromUser: OWN_USER_ID,
-              toUser: signal.toUser,
-              kind: signal.kind,
-              payload: signal.payload,
-            });
-          },
-          onSignalIncoming: () =>
-            // La suscripción es asíncrona; se devuelve un cleanup que espera.
-            (() => {
+          muted: false,
+        });
+      }
+      const joined = remote
+        ? await engine.join({
+            roomId,
+            userId: OWN_USER_ID,
+            display: displayName,
+            sendSignal: (signal) => {
+              if (signal.toUser === '*') {
+                // Realtime solo entrega filas cuyo `to_user` sea mi id: una fila
+                // con '*' no la ve nadie. El aviso de sala se reparte persona a
+                // persona.
+                void listVoicePresence(roomId).then((res) => {
+                  if (!res.ok) return;
+                  for (const person of res.data) {
+                    if (person.userId === OWN_USER_ID) continue;
+                    void sendVoiceSignal({
+                      roomId,
+                      fromUser: OWN_USER_ID,
+                      toUser: person.userId,
+                      kind: signal.kind,
+                      payload: signal.payload,
+                    });
+                  }
+                });
+                return;
+              }
+              void sendVoiceSignal({
+                roomId: signal.roomId,
+                fromUser: OWN_USER_ID,
+                toUser: signal.toUser,
+                kind: signal.kind,
+                payload: signal.payload,
+              });
+            },
+            /**
+             * La fuente entrega la señal al motor. Antes el panel recibía un
+             * handler y no lo usaba (`void signal;`), así que ninguna señal
+             * llegaba nunca: dos personas en un canal no se oían.
+             */
+            subscribeSignals: () => {
+              // La suscripción es asíncrona; se devuelve un cleanup que espera.
               let unsub: (() => void) | null = null;
               let disposed = false;
               void subscribeVoiceSignals(roomId, OWN_USER_ID, (signal) => {
-                void signal;
+                engine.receiveSignal({
+                  roomId: signal.roomId,
+                  fromUser: signal.fromUser,
+                  toUser: OWN_USER_ID,
+                  kind: signal.kind as 'offer' | 'answer' | 'ice' | 'join' | 'leave',
+                  payload: signal.payload,
+                });
               }).then((fn) => {
                 if (disposed) fn();
                 else unsub = fn;
@@ -126,14 +166,12 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
                 disposed = true;
                 unsub?.();
               };
-            })(),
-        });
-        void upsertVoicePresence({
-          roomId,
-          userId: OWN_USER_ID,
-          display: displayName,
-          muted: false,
-        });
+            },
+          })
+        : await engine.startMicrophone();
+      if (!joined) return;
+      setDevices(await listAudioInputs());
+      if (remote) {
         setTransport(engine.getTransport());
         setPeers(engine.getPeers());
       }
@@ -359,6 +397,15 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
           {transport === 'sfu' && (
             <p className="mt-2 text-[11px] text-[#A3F51E]/80 leading-relaxed">
               Conectado por SFU: subes una sola copia de tu audio sin importar cuánta gente haya.
+            </p>
+          )}
+
+          {/* Sin TURN, la malla solo conecta entre redes "fáciles". Decirlo
+              antes de que la persona se quede sin oír a nadie. */}
+          {transport === 'mesh' && !isTurnConfigured() && status === 'connected' && (
+            <p className="mt-2 text-[11px] text-[#F5B324]/90 leading-relaxed">
+              Conexión directa: si alguien está con datos móviles puede que no se oiga. Falta el
+              servidor TURN.
             </p>
           )}
 
