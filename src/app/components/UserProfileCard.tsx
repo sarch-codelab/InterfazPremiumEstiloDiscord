@@ -1,7 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { MessageCircle, Phone, Video, Crown, Shield, Calendar } from 'lucide-react';
 import { AvatarDecoration } from './AvatarDecoration';
-import profileEffectAurora from '../../../img/profile-effect-aurora.png';
+import profileEffectAurora from '../../../img/profile-effect-aurora.jpg';
 
 interface Member {
   id: string;

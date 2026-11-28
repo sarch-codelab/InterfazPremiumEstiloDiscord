@@ -3,7 +3,7 @@ import { Crown, Shield, Search } from 'lucide-react';
 import { Popover, PopoverTrigger } from './ui/popover';
 import { UserProfileCard } from './UserProfileCard';
 import { AvatarDecoration } from './AvatarDecoration';
-import userRowBg from '../../../img/user-row-bg.png';
+import userRowBg from '../../../img/user-row-bg.jpg';
 
 interface Member {
   id: string;

@@ -3,7 +3,7 @@ import { Mic, MicOff, Headphones, HeadphoneOff, Settings } from 'lucide-react';
 import { Popover, PopoverTrigger } from './ui/popover';
 import { MyProfileCard } from './MyProfileCard';
 import { AvatarDecoration } from './AvatarDecoration';
-import userRowBg from '../../../img/user-row-bg.png';
+import userRowBg from '../../../img/user-row-bg.jpg';
 
 interface UserPanelProps {
   onOpenSettings: () => void;

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:standalone": "vite build && node scripts/build-standalone.mjs",
     "dev": "vite"
   },
   "dependencies": {

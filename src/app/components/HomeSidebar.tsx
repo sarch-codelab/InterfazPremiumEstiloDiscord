@@ -3,7 +3,7 @@ import { Search, Settings, Plus } from 'lucide-react';
 import { dmUsers, statusColors } from '../data/dm';
 import type { DMUser } from '../data/dm';
 import { AvatarDecoration } from './AvatarDecoration';
-import userRowBg from '../../../img/user-row-bg.png';
+import userRowBg from '../../../img/user-row-bg.jpg';
 
 interface HomeSidebarProps {
   selected: string | null;
