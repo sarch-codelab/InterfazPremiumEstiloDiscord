@@ -20,7 +20,7 @@ import { Modal } from './ui/Modal';
 import { IconButton } from './ui/IconButton';
 import userRowBg from '../../../img/user-row-bg.jpg';
 import { VoicePanel } from './voice/VoicePanel';
-import { createInvite } from '../lib/backend';
+import { createInvite, updateSpaceDescription } from '../lib/backend';
 import { getAccount } from '../lib/sync';
 import { OWN_USER_ID } from '../store/seed';
 
@@ -49,6 +49,9 @@ export function ChannelSidebar({
   const [collapsedVoice, setCollapsedVoice] = useState(false);
   const [mutedChannels, setMutedChannels] = useState<Record<string, boolean>>({});
   /** Código recién creado, para enseñarlo y poder copiarlo otra vez. */
+  const [describeOpen, setDescribeOpen] = useState(false);
+  const [describeValue, setDescribeValue] = useState('');
+  const [describeError, setDescribeError] = useState<string | null>(null);
   const [inviteResult, setInviteResult] = useState<
     { ok: true; code: string; url: string } | { ok: false; error: string } | null
   >(null);
@@ -99,6 +102,15 @@ export function ChannelSidebar({
       label: 'Marcar como leído',
       icon: BellRing,
       onClick: () => setMutedChannels((m) => ({ ...m, [channel.id]: true })),
+    },
+    {
+      id: 'describe',
+      label: 'Descripción del servidor',
+      icon: Pencil,
+      onClick: () => {
+        setDescribeOpen(true);
+        setDescribeValue(server.description ?? '');
+      },
     },
     {
       id: 'invite',
@@ -284,6 +296,54 @@ export function ChannelSidebar({
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
       </div>
+
+      {/* Descripción del servidor: es lo que se lee en la tarjeta de
+          invitación, así que es la única forma de explicar de qué va. */}
+      {describeOpen && (
+        <Modal open title="Descripción del servidor" onClose={() => setDescribeOpen(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setDescribeError(null);
+              void updateSpaceDescription(server.id, describeValue).then((result) => {
+                if (result.ok) {
+                  setDescribeOpen(false);
+                  actions.setServerDescription?.(server.id, describeValue.trim());
+                } else {
+                  setDescribeError(result.error);
+                }
+              });
+            }}
+            className="space-y-3"
+          >
+            <label className="block">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1">
+                Se lo que verá quien abra tu invitación
+              </span>
+              <textarea
+                value={describeValue}
+                onChange={(e) => setDescribeValue(e.target.value.slice(0, 300))}
+                rows={4}
+                maxLength={300}
+                placeholder="Clan de fin de semana para ranked. Buen humor obligatorio."
+                className="w-full px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/60 resize-none"
+              />
+            </label>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-(--app-text)/40 tabular-nums">
+                {describeValue.length}/300
+              </span>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#7C3AED] hover:bg-[#6B2ED6] text-white text-sm font-semibold transition-colors"
+              >
+                Guardar
+              </button>
+            </div>
+            {describeError && <p className="text-sm text-[#F04452]">{describeError}</p>}
+          </form>
+        </Modal>
+      )}
 
       {/* Resultado de la invitación: el código y el enlace, por si el
           portapapeles está bloqueado (pasa en http y con permisos denegados). */}

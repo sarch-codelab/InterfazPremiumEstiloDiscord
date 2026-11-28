@@ -351,6 +351,8 @@ export interface RemoteSpace {
   accent: string | null;
   isPublic: boolean;
   ownerId: string | null;
+  /** Se enseña en la tarjeta de invitación. */
+  description?: string | null;
 }
 
 export interface RemoteChannel {
@@ -368,7 +370,7 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
 
   const { data, error } = await client
     .from('nx_spaces')
-    .select('id, name, slug, icon, accent, is_public, owner_id')
+    .select('id, name, slug, icon, accent, is_public, owner_id, description')
     .order('created_at', { ascending: true });
 
   if (error) return fail(messageOf(error));
@@ -382,6 +384,7 @@ export async function fetchSpaces(): Promise<BackendResult<RemoteSpace[]>> {
         accent: row.accent,
         isPublic: row.is_public,
         ownerId: row.owner_id,
+        description: (row as { description?: string | null }).description ?? null,
       }),
     ),
   );
@@ -453,6 +456,56 @@ export async function createInvite(input: {
   });
 }
 
+export interface InvitePreview {
+  spaceId: string;
+  name: string;
+  icon: string;
+  accent: string;
+  description: string | null;
+  memberCount: number;
+  /** Ya estás dentro: la tarjeta debe decir "entrar", no "unirme". */
+  isMember: boolean;
+}
+
+/**
+ * Lo que se enseña ANTES de entrar: nombre, icono, descripción y cuántos son.
+ *
+ * No consume el uso de la invitación ni da de alta a nadie. Se llama al abrir
+ * el enlace; si la persona pulsa "Unirme" entonces sí se canjea.
+ */
+export async function previewInvite(code: string): Promise<BackendResult<InvitePreview>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const { data, error } = await client.rpc('nx_invite_preview', { p_code: code.trim().toUpperCase() });
+  if (error) return fail(messageOf(error));
+
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    space_id: string | null;
+    name: string | null;
+    icon: string | null;
+    accent: string | null;
+    description: string | null;
+    member_count: number | null;
+    is_member: boolean | null;
+    error: string | null;
+  } | null;
+
+  if (!row) return fail('La invitación no devolvió nada');
+  if (row.error) return fail(row.error);
+  if (!row.space_id) return fail('La invitación no es válida');
+
+  return ok({
+    spaceId: row.space_id,
+    name: row.name ?? 'Servidor',
+    icon: row.icon ?? (row.name ?? 'S').slice(0, 1).toUpperCase(),
+    accent: row.accent ?? '#7C3AED',
+    description: row.description,
+    memberCount: Number(row.member_count ?? 0),
+    isMember: Boolean(row.is_member),
+  });
+}
+
 /**
  * Canjea una invitación. Devuelve el id del espacio al que se entró.
  *
@@ -515,6 +568,7 @@ export async function createSpaceWithChannels(input: {
   name: string;
   icon: string;
   accent: string;
+  description?: string | null;
 }): Promise<BackendResult<{ space: RemoteSpace; channels: RemoteChannel[] }>> {
   const client = await getClient();
   if (!client) return fail('Modo local');
@@ -537,6 +591,7 @@ export async function createSpaceWithChannels(input: {
       slug: `${slug}-${Math.random().toString(36).slice(2, 6)}`,
       icon: input.icon,
       accent: input.accent,
+      description: input.description?.trim() || null,
       is_public: true,
       owner_id: session.id,
     })
@@ -602,6 +657,7 @@ export async function createSpace(input: {
   name: string;
   icon: string;
   accent: string;
+  description?: string | null;
 }): Promise<BackendResult<RemoteSpace>> {
   const client = await getClient();
   if (!client) return fail('Modo local');
@@ -624,6 +680,7 @@ export async function createSpace(input: {
       slug: `${slug}-${Math.random().toString(36).slice(2, 6)}`,
       icon: input.icon,
       accent: input.accent,
+      description: input.description?.trim() || null,
       is_public: true,
       owner_id: session.id,
     })
@@ -764,6 +821,27 @@ export async function deleteRemoteMessage(messageId: string): Promise<BackendRes
   const client = await getClient();
   if (!client) return fail('Modo local');
   const { error } = await client.from('nx_messages').delete().eq('id', messageId);
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/**
+ * Cambia la descripción de un espacio.
+ *
+ * Es lo que se lee en la tarjeta de invitación, así que es la única forma de
+ * explicar de qué va el servidor antes de entrar. La política de `nx_spaces`
+ * deja hacerlo solo al dueño.
+ */
+export async function updateSpaceDescription(
+  spaceId: string,
+  description: string,
+): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const clean = description.trim().slice(0, 300);
+  const { error } = await client
+    .from('nx_spaces')
+    .update({ description: clean || null })
+    .eq('id', spaceId);
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
