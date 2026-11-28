@@ -196,3 +196,90 @@ describe('servidores ICE: TURN para NAT estricto', () => {
     expect(servers.some((s) => String(s.urls).startsWith('turn'))).toBe(false);
   });
 });
+
+describe('TURN por API: voz sin IP propia ni certificado', () => {
+  beforeEach(() => {
+    FakePeerConnection.instances = [];
+    vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
+  });
+
+  /** Micrófono y audio sintéticos: `join` no arranca sin `getUserMedia`. */
+  function stubMedia() {
+    const track = { kind: 'audio', enabled: true, stop: vi.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    });
+    class FakeAudioContext {
+      state = 'running';
+      createMediaStreamSource() {
+        return { connect: () => undefined };
+      }
+      createAnalyser() {
+        return { fftSize: 512, getByteTimeDomainData: () => undefined };
+      }
+      resume() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+  }
+
+  it('las credenciales del endpoint entran en la lista ICE', async () => {
+    stubMedia();
+    vi.stubEnv('VITE_TURN_API_URL', 'https://ejemplo.test/credenciales');
+    const fetchFalso = vi.fn(async () => ({
+      ok: true,
+      json: async () => [
+        { urls: 'turn:relay.test:443', username: 'u', credential: 'c' },
+        { urls: 'turns:relay.test:443', username: 'u', credential: 'c' },
+      ],
+    }));
+    vi.stubGlobal('fetch', fetchFalso);
+
+    const engine = createEngine();
+    await engine.join({
+      roomId: 'voice:c1',
+      userId: 'yo',
+      display: 'Yo',
+      subscribeSignals: () => () => undefined,
+    });
+
+    // El join anuncia la entrada; la oferta a otra persona se dispara a mano
+    // para observar con qué servidores se crea la conexión.
+    engine.receiveSignal({
+      roomId: 'voice:c1',
+      fromUser: 'ana',
+      toUser: 'yo',
+      kind: 'join',
+      payload: {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const used = FakePeerConnection.instances.at(-1)?.config.iceServers as RTCIceServer[];
+    const turn = used.filter((s) => String(s.urls).startsWith('turn'));
+    expect(turn).toHaveLength(2);
+  });
+
+  it('si el endpoint falla, la llamada sigue con STUN en vez de romperse', async () => {
+    stubMedia();
+    vi.stubEnv('VITE_TURN_API_URL', 'https://ejemplo.test/credenciales');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('sin red'); }));
+
+    const engine = createEngine();
+    const joined = await engine.join({
+      roomId: 'voice:c1',
+      userId: 'yo',
+      display: 'Yo',
+      subscribeSignals: () => () => undefined,
+    });
+
+    expect(joined).toBe(true);
+  });
+});

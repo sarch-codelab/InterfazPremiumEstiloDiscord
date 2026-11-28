@@ -138,11 +138,58 @@ function readTurnServers(): RTCIceServer[] {
 }
 
 /**
- * Lista de servidores ICE. Se calcula una vez: no cambia en tiempo de ejecución
- * y recrearla por conexión sería trabajo inútil.
+ * Servidores ICE traídos de una API (Open Relay y similares).
+ *
+ * Los servicios de TURN gratis entregan las credenciales como JSON y las rotan.
+ * Se guardan aquí al entrar a una sala, porque `peerFor` es síncrono y no puede
+ * esperar a la red para montar una `RTCPeerConnection`.
+ */
+let turnFromApi: RTCIceServer[] = [];
+
+function turnApiUrl(): string | null {
+  const env = import.meta.env as unknown as Record<string, string | undefined>;
+  const url = env.VITE_TURN_API_URL?.trim();
+  return url ? url : null;
+}
+
+/**
+ * Descarga las credenciales de TURN si hay `VITE_TURN_API_URL`.
+ *
+ * Es lo que permite tener voz en móvil **sin IP pública ni certificado**: el
+ * proveedor (Open Relay da 20 GB/mes) pone el servidor, el TLS y los puertos
+ * 80/443 que atraviesan cortafuegos. Se llama al entrar a la sala y antes de
+ * crear cualquier conexión.
+ *
+ * Nunca lanza: si el proveedor no responde, se sigue con STUN y se pierde
+ * alcance, no la llamada entera.
+ */
+async function loadTurnFromApi(): Promise<void> {
+  const url = turnApiUrl();
+  if (!url) return;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return;
+    const data: unknown = await response.json();
+    if (!Array.isArray(data)) return;
+    turnFromApi = data.filter(
+      (server): server is RTCIceServer =>
+        Boolean(server) &&
+        typeof server === 'object' &&
+        typeof (server as RTCIceServer).urls === 'string',
+    );
+  } catch {
+    /* sin red o respuesta rara: se queda con STUN */
+  }
+}
+
+/**
+ * Lista de servidores ICE: STUN + TURN fijo + TURN de la API.
+ *
+ * Se recalcula en cada conexión porque las credenciales de la API pueden
+ * cambiar entre salas.
  */
 function iceServers(): RTCIceServer[] {
-  return [...STUN_SERVERS, ...readTurnServers()];
+  return [...STUN_SERVERS, ...readTurnServers(), ...turnFromApi];
 }
 
 /**
@@ -152,7 +199,7 @@ function iceServers(): RTCIceServer[] {
  * cada persona descubra por su cuenta que en el móvil no se oye a nadie.
  */
 export function isTurnConfigured(): boolean {
-  return readTurnServers().length > 0;
+  return readTurnServers().length > 0 || turnFromApi.length > 0 || turnApiUrl() !== null;
 }
 
 
@@ -478,6 +525,9 @@ export class VoiceEngine {
     this.options = options;
     const started = await this.startMicrophone();
     if (!started) return false;
+
+    // Antes de la primera `RTCPeerConnection`: sus `iceServers` son fijos.
+    await loadTurnFromApi();
 
     const sfuUrl = readSfuUrl();
     if (sfuUrl) {
