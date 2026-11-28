@@ -82,15 +82,41 @@ Mídelo tú mismo en `#/rendimiento`.
 
 ## 🎙️ Voz
 
-Implementada con WebRTC: captura real de micrófono, medidor de nivel con `AnalyserNode`,
-supresión de ruido configurable (apágala en shooters), cambio de dispositivo en caliente y
-señalización por Supabase. El audio va **P2P**, nunca por el servidor.
+Dos transportes, elegidos solos:
 
-Funciona el micrófono y el medidor **sin backend**. Para hablar entre dos personas hace falta
-ejecutar también `supabase/voice.sql`.
+| Modo | Cuándo se usa | Cómo funciona |
+| --- | --- | --- |
+| **Malla P2P** | hasta ~4 personas, sin servidor | WebRTC directo, señalización por Supabase |
+| **SFU** | grupos grandes, con servidor | `server/sfu.mjs`, una sola subida por persona |
 
-Límite honesto: malla P2P óptima hasta 4 personas. Para 5+ hace falta un SFU (LiveKit).
-Todo el detalle en [VOZ.md](./VOZ.md).
+En malla, cada persona sube su audio N−1 veces (10 personas = 90 flujos de
+subida). Con SFU sube **una** copia sin importar cuántos haya:
+
+| Personas | Subidas con malla | Subidas con SFU |
+| ---: | ---: | ---: |
+| 4 | 12 | 4 |
+| 10 | 90 | 10 |
+
+Captura real de micrófono, medidor con `AnalyserNode`, supresión de ruido
+configurable (apágala en shooters), cambio de dispositivo en caliente y, en el
+panel, la lista de participantes con quién está hablando.
+
+El micrófono y el medidor funcionan **sin backend**. Para hablar entre dos
+personas por malla hace falta ejecutar también `supabase/voice.sql`. Para el
+SFU, `npm run sfu`.
+
+- **[VOZ.md](./VOZ.md)** — malla: señalización, STUN/TURN, ajustes de gamer.
+- **[SFU.md](./SFU.md)** — SFU: protocolo, despliegue, qué falta.
+
+## 🗂️ Estructura del sitio
+
+```
+/        landing pública (un solo HTML, 37 KB, sin dependencias)
+/app/    la aplicación
+```
+
+`npm run build` deja las dos en `dist/` y `npm run serve` levanta un servidor
+que reproduce el sitio final, con la landing en la raíz y la app en `/app/`.
 
 ## 🔌 Conectar el backend (opcional)
 
@@ -143,6 +169,9 @@ npm run dev          # http://localhost:5173
 | `npm run lint` | ESLint (0 warnings permitidos) |
 | `npm test` | Tests con Vitest |
 | `npm run build:standalone` | Genera `preview.html` (un solo archivo, abre con doble clic) |
+| `npm run serve` | Sirve `dist/` como en producción: landing en `/`, app en `/app/` |
+| `npm run sfu` | Servidor de voz SFU en `:8787` |
+| `npm run test:sfu` | 12 pruebas del SFU con sockets reales |
 | `npm run generate:audio` | Regenera las pistas WAV del reproductor |
 
 ## 🏗️ Arquitectura

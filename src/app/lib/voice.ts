@@ -14,6 +14,8 @@
  *    STUN público cubre la mayoría de los casos domésticos.
  */
 
+import { SfuConnection, readSfuUrl, type SfuPeerInfo } from './sfu';
+
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                      */
 /* -------------------------------------------------------------------------- */
@@ -50,6 +52,8 @@ export interface VoiceEngineEvents {
   onParticipantLevel?: (userId: string, level: number) => void;
   onSignal?: (signal: VoiceSignal) => void;
   onError?: (message: string) => void;
+  /** Lista de participantes, con el transporte que la informa. */
+  onPeers?: (peers: SfuPeerInfo[], transport: 'sfu' | 'mesh') => void;
 }
 
 export interface VoiceJoinOptions {
@@ -130,6 +134,12 @@ export class VoiceEngine {
   private rafId: number | null = null;
   private unsubSignals: (() => void) | null = null;
   private muted = false;
+
+  /** Transporte activo: SFU si hay servidor, malla si no, local si nada. */
+  private transport: 'sfu' | 'mesh' | 'local' = 'local';
+  private sfu: SfuConnection | null = null;
+  private sfuPeerId: string | null = null;
+  private sfuPeers: SfuPeerInfo[] = [];
 
   constructor(events: VoiceEngineEvents = {}) {
     this.events = events;
@@ -280,13 +290,25 @@ export class VoiceEngine {
   /* ------------------------- sesión de sala ---------------------------- */
 
   /**
-   * Entra a una sala. Si hay transporte configurado, se anuncia y empieza a
-   * escuchar señales; si no, queda en modo local (solo prueba de micro).
+   * Entra a una sala.
+   *
+   * Elige transporte automáticamente:
+   *  - Si hay `VITE_SFU_URL`, usa el SFU (cada uno sube una sola copia).
+   *  - Si no, usa la malla P2P por Supabase.
+   *  - Sin ninguno de los dos, queda como prueba local de micrófono.
    */
   async join(options: VoiceJoinOptions): Promise<boolean> {
     this.options = options;
     const started = await this.startMicrophone();
     if (!started) return false;
+
+    const sfuUrl = readSfuUrl();
+    if (sfuUrl) {
+      const ok = await this.joinViaSfu(sfuUrl, options);
+      if (ok) return true;
+      // Si el SFU falla, se degrada a malla en lugar de dejar al usuario sin voz.
+      this.events.onError?.('No se pudo conectar al SFU; usando conexión directa');
+    }
 
     if (options.onSignalIncoming) {
       this.unsubSignals = options.onSignalIncoming((signal) => {
@@ -296,21 +318,152 @@ export class VoiceEngine {
 
     // Aviso de entrada: va a la sala, no a una persona concreta.
     this.broadcast({ kind: 'join', to: '*', payload: { display: options.display } });
+    this.transport = 'mesh';
     return true;
   }
 
-  private peerFor(userId: string): RTCPeerConnection {
+  /** Transporte activo. La UI lo usa para mostrar dónde está conectado. */
+  getTransport(): 'sfu' | 'mesh' | 'local' {
+    return this.transport;
+  }
+
+  getSfuLatency(): number | null {
+    return this.sfu?.latencyMs ?? null;
+  }
+
+  getPeers(): SfuPeerInfo[] {
+    return this.sfuPeers;
+  }
+
+  /** Mi id asignado por el SFU (útil para depurar y para la UI). */
+  getSfuPeerId(): string | null {
+    return this.sfuPeerId;
+  }
+
+  /* --------------------------- transporte SFU -------------------------- */
+
+  private async joinViaSfu(url: string, options: VoiceJoinOptions): Promise<boolean> {
+    this.sfu = new SfuConnection(url, options.roomId, options.display, {
+      onWelcome: (peerId, peers) => {
+        this.sfuPeerId = peerId;
+        this.sfuPeers = peers;
+        this.events.onPeers?.(peers, 'sfu');
+        // Quien llega ofrece audio a los que ya están (no al revés).
+        for (const peer of peers) {
+          void this.offerToSfuPeer(peer.id);
+        }
+        this.sfu?.ready();
+      },
+      onPeers: (peers) => {
+        this.sfuPeers = peers;
+        this.events.onPeers?.(peers, 'sfu');
+      },
+      onPeerJoined: (peer) => {
+        this.sfuPeers = [...this.sfuPeers.filter((p) => p.id !== peer.id), peer];
+        this.events.onPeers?.(this.sfuPeers, 'sfu');
+      },
+      onPeerLeft: (peerId) => {
+        this.sfuPeers = this.sfuPeers.filter((p) => p.id !== peerId);
+        this.events.onPeers?.(this.sfuPeers, 'sfu');
+        this.closePeer(peerId);
+      },
+      onPeerReady: (peerId) => {
+        // El otro ya montó su PeerConnection: se le ofrece audio.
+        void this.offerToSfuPeer(peerId);
+      },
+      onPeerMuted: (peerId, muted) => {
+        this.sfuPeers = this.sfuPeers.map((p) => (p.id === peerId ? { ...p, muted } : p));
+        this.events.onPeers?.(this.sfuPeers, 'sfu');
+      },
+      onPeerSpeaking: (peerId, level) => {
+        this.events.onParticipantLevel?.(peerId, level);
+      },
+      onSdp: (from, sdp, kind) => {
+        void this.handleSfuSdp(from, sdp, kind);
+      },
+      onIce: (from, candidate) => {
+        const pc = this.peers.get(from);
+        if (pc) void pc.addIceCandidate(candidate).catch(() => undefined);
+      },
+      onError: (code) => {
+        this.events.onError?.(
+          code === 'room-full'
+            ? 'La sala de voz está completa'
+            : code === 'server-shutdown'
+              ? 'El servidor de voz se está apagando'
+              : `Error del SFU: ${code}`,
+        );
+      },
+      onSocketState: (state) => {
+        if (state === 'open') this.events.onStatus?.('connected');
+        if (state === 'closed' && this.transport === 'sfu') {
+          this.events.onStatus?.('reconnecting');
+        }
+      },
+    });
+
+    try {
+      await this.sfu.connect();
+      this.transport = 'sfu';
+      return true;
+    } catch {
+      this.sfu.close();
+      this.sfu = null;
+      return false;
+    }
+  }
+
+  /** Crea la conexión con un par del SFU y le envía una oferta. */
+  private async offerToSfuPeer(peerId: string): Promise<void> {
+    if (!this.localStream || !this.sfu) return;
+    const pc = this.peerFor(peerId, 'sfu');
+    if (pc.signalingState !== 'stable') return;
+
+    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    await pc.setLocalDescription(offer);
+    this.sfu.sendSdp(peerId, offer, 'offer');
+  }
+
+  private async handleSfuSdp(
+    from: string,
+    sdp: RTCSessionDescriptionInit,
+    kind: 'offer' | 'answer',
+  ): Promise<void> {
+    const pc = this.peerFor(from, 'sfu');
+    try {
+      if (kind === 'offer') {
+        await pc.setRemoteDescription(sdp);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        this.sfu?.sendSdp(from, answer, 'answer');
+      } else {
+        if (pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription(sdp);
+        }
+      }
+    } catch (error) {
+      this.events.onError?.(`Negociación fallida: ${(error as Error).message}`);
+    }
+  }
+
+  private peerFor(userId: string, transport: 'sfu' | 'mesh' = this.transport === 'sfu' ? 'sfu' : 'mesh'): RTCPeerConnection {
     const existing = this.peers.get(userId);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    // Por SFU no hace falta STUN: siempre se habla con el mismo servidor.
+    const pc = new RTCPeerConnection({
+      iceServers: transport === 'sfu' ? [] : ICE_SERVERS,
+    });
 
     this.localStream?.getTracks().forEach((track) => {
       pc.addTrack(track, this.localStream as MediaStream);
     });
 
     pc.onicecandidate = (event) => {
-      if (event.candidate) {
+      if (!event.candidate) return;
+      if (transport === 'sfu') {
+        this.sfu?.sendIce(userId, event.candidate.toJSON());
+      } else {
         this.broadcast({ kind: 'ice', to: userId, payload: event.candidate.toJSON() });
       }
     };
@@ -444,6 +597,11 @@ export class VoiceEngine {
     }
     this.unsubSignals?.();
     this.unsubSignals = null;
+    this.sfu?.close();
+    this.sfu = null;
+    this.sfuPeerId = null;
+    this.sfuPeers = [];
+    this.transport = 'local';
     void this.audioCtx?.close().catch(() => undefined);
     this.audioCtx = null;
     this.micAnalyser = null;

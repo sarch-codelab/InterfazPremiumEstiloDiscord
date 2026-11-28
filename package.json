@@ -6,23 +6,28 @@
   "description": "Interfaz premium estilo Discord — demo funcional con persistencia local, mensajes, reacciones, temas y reproductor",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "build:fast": "vite build",
+    "build": "tsc --noEmit && vite build && node scripts/postbuild-landing.mjs",
+    "build:fast": "vite build && node scripts/postbuild-landing.mjs",
     "build:standalone": "vite build && node scripts/build-standalone.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/*.mjs\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview",
-    "generate:audio": "node scripts/generate-audio.mjs"
+    "preview": "node scripts/serve-site.mjs",
+    "generate:audio": "node scripts/generate-audio.mjs",
+    "landing": "node scripts/postbuild-landing.mjs",
+    "serve": "node scripts/serve-site.mjs",
+    "sfu": "node server/sfu.mjs",
+    "test:sfu": "node scripts/test-sfu.mjs"
   },
   "dependencies": {
     "@radix-ui/react-popover": "1.1.6",
     "@supabase/supabase-js": "^2.45.4",
     "lucide-react": "0.487.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
@@ -32,6 +37,7 @@
     "@types/node": "^22.20.7",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
+    "@types/ws": "^8.5.13",
     "@vitejs/plugin-react": "4.7.0",
     "eslint": "9.13.0",
     "eslint-plugin-react-hooks": "5.0.0",

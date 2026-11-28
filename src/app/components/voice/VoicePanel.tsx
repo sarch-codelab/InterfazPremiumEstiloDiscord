@@ -21,6 +21,7 @@ import {
   type VoiceStatus,
 } from '../../lib/voice';
 import { isBackendConfigured } from '../../lib/supabaseClient';
+import { isSfuConfigured, type SfuPeerInfo } from '../../lib/sfu';
 import {
   leaveVoicePresence,
   subscribeVoiceSignals,
@@ -55,6 +56,10 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
   const [devices, setDevices] = useState<AudioDeviceOption[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [peak, setPeak] = useState(0);
+  const [peers, setPeers] = useState<SfuPeerInfo[]>([]);
+  const [transport, setTransport] = useState<'sfu' | 'mesh' | 'local'>('local');
+  const [latency, setLatency] = useState<number | null>(null);
+  const [peerLevels, setPeerLevels] = useState<Record<string, number>>({});
 
   const supported = isVoiceSupported();
   const remote = isBackendConfigured();
@@ -67,6 +72,13 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
       },
       onLevel: (l) => setLevel(l),
       onError: (m) => setDetail(m),
+      onPeers: (list, t) => {
+        setPeers(list);
+        setTransport(t);
+      },
+      onParticipantLevel: (id, l) => {
+        setPeerLevels((prev) => (Math.abs((prev[id] ?? 0) - l) > 0.06 ? { ...prev, [id]: l } : prev));
+      },
     });
     engineRef.current = engine;
     engine.setPrefs(prefs);
@@ -112,6 +124,8 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
           display: displayName,
           muted: false,
         });
+        setTransport(engine.getTransport());
+        setPeers(engine.getPeers());
       }
     })();
 
@@ -122,6 +136,15 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, displayName, remote]);
+
+  // Latencia del SFU: se refresca con el mismo ping que ya hace el socket.
+  useEffect(() => {
+    if (!isSfuConfigured()) return;
+    const timer = window.setInterval(() => {
+      setLatency(engineRef.current?.getSfuLatency() ?? null);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Pico de los últimos segundos, para el indicador de "está entrando audio".
   useEffect(() => {
@@ -183,7 +206,12 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
               <Volume2 className="w-3.5 h-3.5 text-[#9D6BFF]" aria-hidden />
               {roomName}
             </p>
-            <p className="text-[10px] text-(--app-text)/55 truncate">{statusLabel}</p>
+            <p className="text-[10px] text-(--app-text)/55 truncate">
+              {statusLabel}
+              {transport === 'sfu' && latency !== null && (
+                <span className="text-[#A3F51E]"> · SFU {latency} ms</span>
+              )}
+            </p>
           </div>
           <IconButton
             label="Ajustes de voz"
@@ -251,6 +279,12 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
             </p>
           )}
 
+          {transport === 'sfu' && (
+            <p className="mt-2 text-[11px] text-[#A3F51E]/80 leading-relaxed">
+              Conectado por SFU: subes una sola copia de tu audio sin importar cuánta gente haya.
+            </p>
+          )}
+
           {supported && !remote && status === 'connected' && (
             <p className="mt-2 text-[11px] text-(--app-text)/55 leading-relaxed">
               El micrófono funciona y el medidor es real. Para hablar con otras personas falta
@@ -259,6 +293,48 @@ export function VoicePanel({ roomId, roomName, displayName, onClose }: VoicePane
             </p>
           )}
         </div>
+
+        {/* Participantes */}
+        {peers.length > 0 && (
+          <ul className="px-3 pb-2 space-y-1" aria-label="Participantes en el canal">
+            {peers.map((peer) => {
+              const lvl = peerLevels[peer.id] ?? 0;
+              const speaking = lvl > 0.07 && !peer.muted;
+              return (
+                <li key={peer.id} className="flex items-center gap-2">
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold flex-shrink-0 transition-shadow ${
+                      speaking ? 'ring-2 ring-[#A3F51E]' : 'ring-1 ring-white/10'
+                    }`}
+                    style={{ backgroundColor: 'var(--app-bg-3)', color: 'var(--app-text)' }}
+                    aria-hidden
+                  >
+                    {peer.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <span className={`text-[11px] truncate flex-1 ${speaking ? 'text-[#A3F51E] font-medium' : 'text-(--app-text)/70'}`}>
+                    {peer.name}
+                  </span>
+                  {peer.muted ? (
+                    <MicOff className="w-3 h-3 text-[#F04452] flex-shrink-0" aria-label="Silenciado" />
+                  ) : (
+                    <span
+                      className="w-8 h-1 rounded-full bg-(--app-bg-4) overflow-hidden flex-shrink-0"
+                      aria-hidden
+                    >
+                      <span
+                        className="block h-full rounded-full transition-[width] duration-75"
+                        style={{
+                          width: `${Math.round(Math.min(1, lvl) * 100)}%`,
+                          backgroundColor: lvl > 0.7 ? '#F04452' : '#A3F51E',
+                        }}
+                      />
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         {/* Controles */}
         <div className="flex items-center gap-1.5 px-3 pb-3">
