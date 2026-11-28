@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Search, Settings as SettingsIcon, Users, X } from 'lucide-react';
-import { actions, useAppState, unreadCount, getRemoteUserId, setMyRoleForSpace } from './store/store';
+import {
+  actions,
+  useAppState,
+  unreadCount,
+  getRemoteUserId,
+  setMyRoleForSpace,
+} from './store/store';
 import { navigate, routeSection, useRoute } from './store/router';
 import { useSocialState } from './store/social';
 import { initPerf } from './lib/perf';
@@ -30,14 +36,18 @@ import { GamerProfileView } from './components/profile/GamerProfileView';
 import { SafetyView } from './components/safety/SafetyView';
 import { PerformanceView } from './components/perf/PerformanceView';
 import { AuthDialog } from './components/auth/AuthDialog';
+import { ServerSettings } from './components/ServerSettings';
+import { Modal } from './components/ui/Modal';
 import { AuthPage } from './components/auth/AuthPage';
+import { AppMenuHost } from './components/ui/AppMenu';
 import { JoinScreen } from './components/JoinScreen';
 import { IconButton } from './components/ui/IconButton';
 import { useHotkeys } from './lib/useHotkeys';
-import { safeGetItem, setBackendSession } from './store/store';
+import { getState, safeGetItem, setBackendSession } from './store/store';
 import { player } from './lib/audio';
 import { getSyncState, rememberAccount, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
+import { leaveSpace } from './lib/backend';
 import { setVisibleConversation, startLiveMessages, stopLiveMessages } from './lib/liveMessages';
 import { setPresenceStatus, startPresence, stopPresence } from './lib/presence';
 
@@ -95,6 +105,12 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
   const [authOpen, setAuthOpen] = useState(false);
+  /** Espacio cuyos ajustes se abren desde el clic derecho del rail. */
+  const [serverMenuId, setServerMenuId] = useState<string | null>(null);
+  /** Qué pestaña se abre en ese panel: invitar va directo a «Invitaciones». */
+  const [serverMenuTab, setServerMenuTab] = useState<'resumen' | 'invitaciones'>('resumen');
+  /** Qué dijo el servidor al no poder salir de un espacio. */
+  const [leaveError, setLeaveError] = useState<string | null>(null);
   const [account, setAccount] = useState<RemoteUser | null>(null);
   // Hasta que no sabemos si hay sesión no se puede decidir qué mostrar: si no,
   // el usuario ve la app un instante y luego lo expulsa al login (o al revés).
@@ -358,6 +374,67 @@ export default function App() {
   );
   useHotkeys(hotkeys);
 
+  // El menú contextual de RYVAK no conoce el estado de la app: avisa por un
+  // evento y aquí se abre Ajustes, igual que con Ctrl+,.
+  useEffect(() => {
+    const openSettings = () => setSettingsOpen(true);
+    window.addEventListener('ryvak:open-settings', openSettings);
+    return () => window.removeEventListener('ryvak:open-settings', openSettings);
+  }, []);
+
+  /**
+   * Acciones del clic derecho de un servidor.
+   *
+   * «Crear invitación» y «Ajustes del servidor» abren el panel del espacio
+   * (antes el engranaje abría los ajustes personales, que no hablan del
+   * servidor). «Salir» borra tu fila de miembro y, si de verdad salió, quita el
+   * espacio de la lista en vez de dejarlo ahí como si nada.
+   */
+  useEffect(() => {
+    const onServerSettings = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const server = getState().servers.find((s) => s.id === id);
+      if (!server) return;
+      setServerMenuTab('resumen');
+      setServerMenuId(id);
+      navigate({ name: 'channel', serverId: id, channelId: server.channels[0]?.id ?? '' });
+    };
+    const onInvite = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const server = getState().servers.find((s) => s.id === id);
+      if (!server) return;
+      setServerMenuTab('invitaciones');
+      setServerMenuId(id);
+      navigate({ name: 'channel', serverId: id, channelId: server.channels[0]?.id ?? '' });
+    };
+    const onLeave = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const server = getState().servers.find((s) => s.id === id);
+      if (!server) return;
+      if (!server.isRemote) {
+        actions.removeServer(id);
+        navigate({ name: 'home' });
+        return;
+      }
+      void leaveSpace(id).then((result) => {
+        if (!result.ok) {
+          setLeaveError(result.error);
+          return;
+        }
+        actions.removeServer(id);
+        navigate({ name: 'home' });
+      });
+    };
+    window.addEventListener('ryvak:server-settings', onServerSettings);
+    window.addEventListener('ryvak:invite-server', onInvite);
+    window.addEventListener('ryvak:leave-server', onLeave);
+    return () => {
+      window.removeEventListener('ryvak:server-settings', onServerSettings);
+      window.removeEventListener('ryvak:invite-server', onInvite);
+      window.removeEventListener('ryvak:leave-server', onLeave);
+    };
+  }, []);
+
   /* ---------------------------- navegación ------------------------------ */
   const goHome = () => {
     navigate({ name: 'home' });
@@ -389,7 +466,8 @@ export default function App() {
   };
 
   const isSection = route.name === 'section';
-  const inHome = route.name === 'home' || route.name === 'dm' || route.name === 'notFound' || isSection;
+  const inHome =
+    route.name === 'home' || route.name === 'dm' || route.name === 'notFound' || isSection;
   // En móvil: o se ve la lista o se ve el contenido, nunca los dos apilados.
   const showHomeSidebar = inHome && !isSection && (!isMobile || mobileSidebarOpen);
   const showChannelSidebar = !inHome && (!isMobile || mobileSidebarOpen);
@@ -420,8 +498,8 @@ export default function App() {
           </div>
           <h2 className="text-xl font-bold text-(--app-text) mb-2">Tu cuenta está vacía</h2>
           <p className="text-sm text-(--app-text)/65 max-w-sm leading-relaxed mb-5">
-            Crea tu primer servidor y tendrás canales de texto y de voz listos para usar. Se
-            guarda en tu cuenta, no en este navegador.
+            Crea tu primer servidor y tendrás canales de texto y de voz listos para usar. Se guarda
+            en tu cuenta, no en este navegador.
           </p>
           <button
             type="button"
@@ -470,7 +548,11 @@ export default function App() {
     }
 
     if (section === 'lfg') {
-      return <LfgView me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C3AED' }} />;
+      return (
+        <LfgView
+          me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C3AED' }}
+        />
+      );
     }
 
     if (section === 'tournaments') {
@@ -711,14 +793,20 @@ export default function App() {
                 <X className="w-5 h-5" aria-hidden />
               </IconButton>
             )}
-            <MembersList users={state.users} onClose={isMobile ? () => setMembersOpen(false) : undefined} />
+            <MembersList
+              users={state.users}
+              onClose={isMobile ? () => setMembersOpen(false) : undefined}
+            />
           </div>
         )}
 
         {/* Panel de usuario (escritorio) */}
         {/* El rail mide 56 en móvil y 72 en escritorio: el panel tiene que
             empezar justo donde acaba, no en una cifra fija. */}
-        <UserPanel onOpenSettings={() => setSettingsOpen(true)} width={(isMobile ? 56 : 72) + sidebarWidth} />
+        <UserPanel
+          onOpenSettings={() => setSettingsOpen(true)}
+          width={(isMobile ? 56 : 72) + sidebarWidth}
+        />
       </div>
 
       {/* Barra de acciones móvil */}
@@ -738,17 +826,28 @@ export default function App() {
             {resolvedDm?.user.name ??
               (resolvedChannel
                 ? `#${resolvedChannel.channel.name}`
-                : { lfg: 'Buscar grupo', tournaments: 'Torneos', profile: 'Perfil', safety: 'Seguridad', perf: 'Rendimiento' }[
-                    section ?? 'lfg'
-                  ] ?? 'Inicio')}
+                : ({
+                    lfg: 'Buscar grupo',
+                    tournaments: 'Torneos',
+                    profile: 'Perfil',
+                    safety: 'Seguridad',
+                    perf: 'Rendimiento',
+                  }[section ?? 'lfg'] ?? 'Inicio'))}
           </span>
           <div className="flex items-center gap-0.5 flex-shrink-0">
             {route.name === 'channel' && (
-              <IconButton label="Lista de miembros" active={membersOpen} onClick={() => setMembersOpen((v) => !v)}>
+              <IconButton
+                label="Lista de miembros"
+                active={membersOpen}
+                onClick={() => setMembersOpen((v) => !v)}
+              >
                 <Users className="w-5 h-5" aria-hidden />
               </IconButton>
             )}
-            <IconButton label="Buscar" onClick={() => document.getElementById('dm-search')?.focus()}>
+            <IconButton
+              label="Buscar"
+              onClick={() => document.getElementById('dm-search')?.focus()}
+            >
               <Search className="w-5 h-5" aria-hidden />
             </IconButton>
             <IconButton label="Configuración" onClick={() => setSettingsOpen(true)}>
@@ -769,6 +868,29 @@ export default function App() {
         />
       )}
 
+      {/* Panel del espacio abierto desde el engranaje o el clic derecho. */}
+      {serverMenuId &&
+        (() => {
+          const server = state.servers.find((srv) => srv.id === serverMenuId);
+          if (!server) return null;
+          return (
+            <ServerSettings
+              open
+              onClose={() => setServerMenuId(null)}
+              server={server}
+              myRole={myRole}
+              initialTab={serverMenuTab}
+              onOpenMembers={() => setRolesOpen(true)}
+            />
+          );
+        })()}
+
+      {leaveError && (
+        <Modal open onClose={() => setLeaveError(null)} title="No se pudo salir">
+          <p className="text-sm text-(--app-text)/75 leading-relaxed">{leaveError}</p>
+        </Modal>
+      )}
+
       <SettingsOverlay
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -783,6 +905,9 @@ export default function App() {
         <AuthDialog onClose={() => setAuthOpen(false)} onAuthenticated={(u) => setAccount(u)} />
       )}
       {booting && <LoadingScreen />}
+      {/* Último en el árbol: se pinta encima de todo y recoge el clic derecho
+          que ningún componente haya atendido. */}
+      <AppMenuHost />
     </div>
   );
 }

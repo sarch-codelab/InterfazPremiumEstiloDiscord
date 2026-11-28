@@ -64,6 +64,12 @@ export interface Server {
   description?: string | null;
   /** Viene de Supabase (no del estado sembrado en el navegador). */
   isRemote?: boolean;
+  /**
+   * Cualquier persona con el enlace de invitación puede entrar. Se muestra en
+   * los ajustes del espacio porque «público» no significa «sin invitación»:
+   * un espacio privado no lo es solo por llamarse así.
+   */
+  isPublic?: boolean;
 }
 
 export interface DmConversation {

@@ -213,7 +213,10 @@ export function mergeLiveMessage(conversationId: string, remote: RemoteMessage):
       ? rows.map((m) => (m.id === remote.id ? { ...incoming, reactions: m.reactions } : m))
       : [...rows, incoming];
 
-    return { ...s, messages: { ...s.messages, [conversationId]: next.sort((a, b) => a.createdAt - b.createdAt) } };
+    return {
+      ...s,
+      messages: { ...s.messages, [conversationId]: next.sort((a, b) => a.createdAt - b.createdAt) },
+    };
   });
 }
 
@@ -272,6 +275,19 @@ export function mergeRemote(input: {
   setState((s) => {
     const next = { ...s };
 
+    /*
+     * Lista vacía = lista vacía.
+     *
+     * Antes `length > 0` hacía que un `servers: []` se ignorara en silencio y
+     * el estado del navegador siguiera ahí: entrabas con otra cuenta y veías
+     * el espacio de la persona anterior, con sus canales reales. Si hay sesión
+     * y la base no te da ningún espacio, no tienes ninguno.
+     */
+    if (input.servers && input.servers.length === 0) {
+      next.servers = [];
+      next.activeServerId = '';
+    }
+
     if (input.servers && input.servers.length > 0) {
       const remote = input.servers.map((space) => ({
         id: space.id,
@@ -279,6 +295,7 @@ export function mergeRemote(input: {
         icon: space.icon ?? space.name.slice(0, 1).toUpperCase(),
         accent: space.accent ?? '#7C3AED',
         description: space.description ?? null,
+        isPublic: space.isPublic,
         isRemote: true,
         channels: [] as { id: string; name: string; type: 'text' | 'voice' }[],
       }));
@@ -427,6 +444,24 @@ export const actions = {
     setState((s) => ({ ...s, activeServerId: serverId }));
   },
 
+  /**
+   * Quita un espacio de la lista, por ejemplo al salir de él.
+   *
+   * No borra nada en la base: eso lo hace `leaveSpace` antes. Aquí solo se
+   * refleja el resultado, y si el espacio era el activo se pasa al primero que
+   * quede para no dejar la app apuntando a algo que ya no existe.
+   */
+  removeServer(serverId: string) {
+    setState((s) => {
+      const servers = s.servers.filter((srv) => srv.id !== serverId);
+      return {
+        ...s,
+        servers,
+        activeServerId: s.activeServerId === serverId ? (servers[0]?.id ?? '') : s.activeServerId,
+      };
+    });
+  },
+
   updateProfile(profile: Partial<Profile>) {
     // Pasa por el espejo: si no, el nombre y la foto nuevos se quedaban en la
     // tarjeta y el chat seguía pintando las iniciales del usuario de ejemplo.
@@ -471,7 +506,11 @@ export const actions = {
       }
       const space = result.data;
       // Todo servidor nuevo necesita al menos un canal donde escribir.
-      const channel = await createChannelRemote({ spaceId: space.id, name: 'general', kind: 'text' });
+      const channel = await createChannelRemote({
+        spaceId: space.id,
+        name: 'general',
+        kind: 'text',
+      });
 
       setState((s) => ({
         ...s,
@@ -526,9 +565,7 @@ export const actions = {
       setState((s) => ({
         ...s,
         servers: s.servers.map((srv) =>
-          srv.id === serverId
-            ? { ...srv, channels: srv.channels.filter((c) => c.id !== id) }
-            : srv,
+          srv.id === serverId ? { ...srv, channels: srv.channels.filter((c) => c.id !== id) } : srv,
         ),
       }));
       return null;
@@ -684,7 +721,10 @@ export const actions = {
     };
     setState((s) => ({
       ...s,
-      messages: { ...s.messages, [conversationId]: [...(s.messages[conversationId] ?? []), message] },
+      messages: {
+        ...s.messages,
+        [conversationId]: [...(s.messages[conversationId] ?? []), message],
+      },
     }));
 
     void pushMessage({
@@ -796,7 +836,9 @@ export const actions = {
         messages: {
           ...s.messages,
           [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
-            m.id === messageId ? { ...m, content: previous.content, editedAt: previous.editedAt } : m,
+            m.id === messageId
+              ? { ...m, content: previous.content, editedAt: previous.editedAt }
+              : m,
           ),
         },
       }));
@@ -870,9 +912,7 @@ export const actions = {
           } else if (existing.userIds.includes(myId)) {
             reactions = m.reactions
               .map((r) =>
-                r.emoji === emoji
-                  ? { ...r, userIds: r.userIds.filter((u) => u !== myId) }
-                  : r,
+                r.emoji === emoji ? { ...r, userIds: r.userIds.filter((u) => u !== myId) } : r,
               )
               .filter((r) => r.userIds.length > 0);
           } else {

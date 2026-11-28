@@ -11,7 +11,13 @@ import {
 } from './backend';
 import { isBackendConfigured } from './supabaseClient';
 import { fetchPeers, fetchProfile, resolveImageUrl } from './profile';
-import { getState, hasBackendSession, mergeRemote, setProfileFromAccount, setRemoteUserId } from '../store/store';
+import {
+  getState,
+  hasBackendSession,
+  mergeRemote,
+  setProfileFromAccount,
+  setRemoteUserId,
+} from '../store/store';
 import type { Server } from '../types';
 
 /**
@@ -99,11 +105,15 @@ export async function pullAll(): Promise<boolean> {
       // Con perfil remoto manda lo guardado; si esa fila no existe todavía, se
       // usa la foto de la cuenta tal cual viene (ya es una URL completa).
       const [avatar, banner] = remote.ok
-        ? await Promise.all([resolveImageUrl(remote.data.avatarUrl), resolveImageUrl(remote.data.bannerUrl)])
+        ? await Promise.all([
+            resolveImageUrl(remote.data.avatarUrl),
+            resolveImageUrl(remote.data.bannerUrl),
+          ])
         : [session.avatarUrl, null];
 
       setProfileFromAccount({
-        displayName: remote.ok && remote.data.displayName ? remote.data.displayName : session.displayName,
+        displayName:
+          remote.ok && remote.data.displayName ? remote.data.displayName : session.displayName,
         handle: remote.ok && remote.data.handle ? remote.data.handle : session.handle,
         avatar,
         banner,
@@ -117,7 +127,12 @@ export async function pullAll(): Promise<boolean> {
         const peerMap = Object.fromEntries(
           Object.entries(peers.data).map(([id, peer]) => [
             id,
-            { name: peer.name, handle: peer.handle, image: peer.image, accent: peer.accent ?? undefined },
+            {
+              name: peer.name,
+              handle: peer.handle,
+              image: peer.image,
+              accent: peer.accent ?? undefined,
+            },
           ]),
         );
         mergeRemote({ peers: peerMap });
@@ -135,16 +150,31 @@ export async function pullAll(): Promise<boolean> {
     // navegador es lo que hacía que la base quedara vacía para siempre.
     let remoteSpaces = spacesResult.data;
     if (remoteSpaces.length === 0 && session) {
-      const created = await createSpaceWithChannels({
+      // Se reintenta una vez: el fallo típico era de red o de una política
+      // recién aplicada, no algo que vaya a fallar siempre.
+      let created = await createSpaceWithChannels({
         name: 'Mi espacio',
         icon: 'M',
         accent: '#7C3AED',
       });
+      if (!created.ok)
+        created = await createSpaceWithChannels({
+          name: 'Mi espacio',
+          icon: 'M',
+          accent: '#7C3AED',
+        });
       if (created.ok) {
         remoteSpaces = [created.data.space];
       } else {
-        // Antes esto se descartaba sin más y la interfaz decía "tu cuenta está
-        // vacía" para siempre, sin explicar que la creación había fallado.
+        /*
+         * Se vacía la lista ANTES de salir.
+         *
+         * Antes esto se descartaba sin más y la interfaz decía "tu cuenta está
+         * vacía" para siempre, sin explicar que la creación había fallado. Y
+         * lo peor: al salir por aquí sin tocar el estado, seguía en pantalla el
+         * espacio que hubiera guardado el navegador, que es de otra sesión.
+         */
+        mergeRemote({ servers: [], ownerId: session.id });
         set('error', `No se pudo crear tu espacio: ${created.error}`);
         return false;
       }
@@ -163,6 +193,19 @@ export async function pullAll(): Promise<boolean> {
      */
     if (remoteSpaces.length > 0) {
       mergeRemote({ servers: remoteSpaces, ownerId: session?.id ?? null });
+    } else {
+      /*
+       * Con sesión y sin ningún espacio, la lista tiene que quedar VACÍA.
+       *
+       * Faltaba el INSERT en `nx_spaces`, así que una cuenta nueva (la de
+       * Discord) no podía crear el suyo y aquí no había nada que hacer. La
+       * pantalla seguía enseñando el último espacio guardado en el navegador
+       * —`ryvak-state`—, que podía ser el de otra persona: canales reales,
+       * nombre real y un chat donde no se puede escribir. Eso es exactamente
+       * lo que se veía. Ahora, sin espacios en la base, la interfaz vuelve a
+       * su estado de ejemplo en vez de fingir que estás dentro.
+       */
+      mergeRemote({ servers: [], ownerId: session?.id ?? null });
     }
 
     // Canales reales de cada espacio: sus ids son los que indexan los
@@ -176,7 +219,11 @@ export async function pullAll(): Promise<boolean> {
       if (channels.data.length === 0) {
         // Espacio huérfano (creado a medias): se le pone #general para que
         // haya donde escribir en vez de dejar una pantalla en blanco.
-        const made = await createChannelRemote({ spaceId: space.id, name: 'general', kind: 'text' });
+        const made = await createChannelRemote({
+          spaceId: space.id,
+          name: 'general',
+          kind: 'text',
+        });
         if (made.ok) mergeRemote({ channels: { [space.id]: [made.data] } });
         else set('error', `No se pudo crear #general: ${made.error}`);
         continue;

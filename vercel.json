@@ -13,6 +13,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/imagen",
+      "destination": "/api/imagen.js"
+    },
+    {
       "source": "/app/:path*",
       "destination": "/app/index.html"
     }

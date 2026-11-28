@@ -268,9 +268,22 @@ create policy nx_spaces_read on public.nx_spaces
     or public.nx_is_space_member(id, auth.uid())
   );
 
+-- Crear espacio: cualquiera con sesión, siempre a su nombre.
+--
+-- Faltaba esta política. La de `for all` nunca se pudo crear entera (el mismo
+-- `for all` intenta ser también INSERT), así que en producción quedó solo el
+-- UPDATE y **no había forma de insertar un espacio**. Resultado: una cuenta
+-- nueva —la de Discord, por ejemplo— no podía crear el suyo, `pullAll` se
+-- quedaba callado con la lista vacía y la interfaz seguía enseñando el último
+-- espacio guardado en el navegador: el de otra persona, público y ajeno.
+drop policy if exists nx_spaces_insert on public.nx_spaces;
+create policy nx_spaces_insert on public.nx_spaces
+  for insert to authenticated
+  with check (owner_id = auth.uid());
+
 drop policy if exists nx_spaces_write on public.nx_spaces;
 create policy nx_spaces_write on public.nx_spaces
-  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+  for update using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
 -- Canales: se leen si el espacio es visible.
 drop policy if exists nx_channels_read on public.nx_channels;
@@ -301,9 +314,28 @@ create policy nx_members_read on public.nx_members
     or public.nx_is_space_owner(space_id, auth.uid())
   );
 
+-- Alta propia: solo el dueño de su espacio, o quien tenga una invitación ya
+-- usada de ese espacio.
+--
+-- Antes era `user_id = auth.uid()` y nada más: cualquier cuenta con sesión
+-- podía insertarse como miembro de CUALQUIER espacio conociendo su id, así que
+-- un espacio público no era «público con invitación», era abierto. El flujo
+-- normal (`nx_redeem_invite`, security definer) no pasa por esta política.
 drop policy if exists nx_members_self_insert on public.nx_members;
 create policy nx_members_self_insert on public.nx_members
-  for insert with check (user_id = auth.uid());
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and (
+      public.nx_is_space_owner(space_id, auth.uid())
+      or exists (
+        select 1 from public.nx_invites i
+        where i.space_id = nx_members.space_id
+          and i.uses > 0
+          and (i.expires_at is null or i.expires_at > now())
+      )
+    )
+  );
 
 drop policy if exists nx_members_self_delete on public.nx_members;
 create policy nx_members_self_delete on public.nx_members

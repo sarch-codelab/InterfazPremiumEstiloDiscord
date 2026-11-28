@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crown, Search, Shield, X } from 'lucide-react';
+import { Crown, MessageSquare, Search, Shield, UserRound, X } from 'lucide-react';
 import { Popover, PopoverTrigger } from './ui/popover';
 import { UserProfileCard } from './UserProfileCard';
 import { Avatar } from './Avatar';
@@ -8,6 +8,7 @@ import type { User } from '../types';
 import { OWN_USER_ID } from '../store/seed';
 import { getRemoteUserId, useAppState } from '../store/store';
 import { getConnected, onPresenceChange, type PresenceEntry } from '../lib/presence';
+import { openAppMenu, copyItem } from './ui/AppMenu';
 
 interface MembersListProps {
   users: Record<string, User>;
@@ -70,9 +71,11 @@ export function MembersList({ users, onClose }: MembersListProps) {
      * de la presencia real; si el canal aún no ha respondido, salen
      * desconectados un instante en vez de inventarse un verde.
      */
-    status: (presence[user.id]?.status ?? (user.id === myId ? 'online' : 'offline')) as User['status'],
+    status: (presence[user.id]?.status ??
+      (user.id === myId ? 'online' : 'offline')) as User['status'],
   }));
-  const matches = (u: User) => !query || u.name.toLowerCase().includes(query) || u.handle.includes(query);
+  const matches = (u: User) =>
+    !query || u.name.toLowerCase().includes(query) || u.handle.includes(query);
   const online = all.filter((u) => u.status !== 'offline' && matches(u));
   const offline = all.filter((u) => u.status === 'offline' && matches(u));
 
@@ -139,6 +142,71 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                 <button
                   type="button"
                   aria-label={`Ver el perfil de ${member.name}`}
+                  /*
+                    Clic derecho propio también aquí: el del navegador no tiene
+                    nada que ver con una persona de la lista.
+                  */
+                  onContextMenu={(e) =>
+                    openAppMenu(e, {
+                      label: `Acciones de ${member.name}`,
+                      header: (
+                        <div className="flex items-center gap-2">
+                          <Avatar
+                            image={member.image}
+                            initials={member.initials}
+                            name={member.name}
+                            size={28}
+                            status={member.status}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-(--app-text) truncate">
+                              {member.name}
+                            </p>
+                            {member.handle && (
+                              <p className="text-[11px] text-(--app-text)/50 truncate">
+                                @{member.handle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ),
+                      items: [
+                        {
+                          id: 'mention',
+                          label: 'Mencionar',
+                          icon: MessageSquare,
+                          onClick: () => {
+                            const input = document.getElementById('message-input');
+                            if (
+                              input instanceof HTMLInputElement ||
+                              input instanceof HTMLTextAreaElement
+                            ) {
+                              input.focus();
+                              input.value = `@${member.handle || member.name} `;
+                              input.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                          },
+                        },
+                        copyItem('copy-handle', 'Copiar @usuario', member.handle || member.name),
+                        copyItem('copy-id', 'Copiar ID', member.id),
+                        { id: 'sep', label: '', separator: true },
+                        {
+                          id: 'profile',
+                          label: 'Ver perfil',
+                          icon: UserRound,
+                          // El perfil se abre con el clic normal (popover). Aquí
+                          // se copia el enlace directo para compartirlo.
+                          onClick: () => {
+                            void navigator.clipboard
+                              ?.writeText(
+                                `${window.location.origin}${window.location.pathname}#/perfil/${member.id}`,
+                              )
+                              .catch(() => undefined);
+                          },
+                        },
+                      ],
+                    })
+                  }
                   className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-(--app-bg-3)/60 data-[state=open]:bg-(--app-bg-3) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                     dim ? 'opacity-60' : ''
                   }`}
@@ -158,10 +226,16 @@ function MemberGroup({ title, members, dim }: { title: string; members: User[]; 
                       )}
                     </span>
                     {member.role === 'owner' && (
-                      <Crown className="w-3.5 h-3.5 text-[#F5B324] flex-shrink-0" aria-label="Propietario" />
+                      <Crown
+                        className="w-3.5 h-3.5 text-[#F5B324] flex-shrink-0"
+                        aria-label="Propietario"
+                      />
                     )}
                     {member.role === 'admin' && (
-                      <Shield className="w-3.5 h-3.5 text-[#9D6BFF] flex-shrink-0" aria-label="Administrador" />
+                      <Shield
+                        className="w-3.5 h-3.5 text-[#9D6BFF] flex-shrink-0"
+                        aria-label="Administrador"
+                      />
                     )}
                   </span>
                 </button>

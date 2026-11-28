@@ -34,7 +34,10 @@ import {
 } from '../lib/notificationSound';
 import { clearLocalSession, signOut, type RemoteUser } from '../lib/backend';
 import {
+  fetchImageAsFile,
+  looksLikeUrl,
   resolveImageUrl,
+  resolveLinkImage,
   saveProfile as saveProfileRemote,
   uploadProfileImage,
 } from '../lib/profile';
@@ -294,6 +297,11 @@ export function SettingsOverlay({
   const [photoBusy, setPhotoBusy] = useState<'avatar' | 'banner' | null>(null);
   /** Confirmación breve tras guardar una foto. */
   const [photoFlash, setPhotoFlash] = useState<'avatar' | 'banner' | null>(null);
+  /** Enlace pegado para el banner (Pinterest, Imgur, Tenor…). */
+  const [bannerLink, setBannerLink] = useState('');
+  /** Mientras se resuelve y descarga el enlace, el botón espera. */
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -362,6 +370,43 @@ export function SettingsOverlay({
       window.setTimeout(() => setPhotoFlash(null), 2500);
     } finally {
       setPhotoBusy(null);
+    }
+  };
+
+  /**
+   * Pone el banner desde un enlace pegado.
+   *
+   * El enlace puede ser la imagen (un .gif de Tenor) o una página que la
+   * contiene (un pin de Pinterest). Se resuelve y se descarga por
+   * `/api/imagen` —el navegador no puede leer otras webs por CORS— y se sube al
+   * bucket como si se hubiera elegido un archivo: así el banner no se rompe
+   * cuando el sitio de origen cambie la suya.
+   */
+  const setBannerFromLink = async () => {
+    setError(null);
+    setLinkError(null);
+    if (!looksLikeUrl(bannerLink)) {
+      setLinkError('Pega un enlace que empiece por http');
+      return;
+    }
+    setLinkBusy(true);
+    try {
+      const resolved = await resolveLinkImage(bannerLink);
+      if (!resolved.ok) {
+        setLinkError(resolved.error);
+        return;
+      }
+      const file = await fetchImageAsFile(resolved.url, 'banner');
+      if (!file) {
+        setLinkError(
+          'La imagen no se deja descargar desde otro sitio. Prueba a guardarla y subirla como archivo.',
+        );
+        return;
+      }
+      await changePhoto(file, 'banner');
+      setBannerLink('');
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -547,6 +592,59 @@ export function SettingsOverlay({
                         </button>
                       )}
                     </div>
+                  </div>
+
+                  {/*
+                    Banner por enlace.
+
+                    Subir un archivo obliga a descargarlo antes, y la mayoría de
+                    la gente tiene el banner en una página, no en el disco: un
+                    pin, un GIF de Tenor, una imagen de Imgur. Se pega el enlace
+                    y se resuelve en el servidor. Discord no tiene esto.
+                  */}
+                  <div className="px-4 pt-3">
+                    <label
+                      htmlFor="banner-link"
+                      className="block text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5"
+                    >
+                      O pega el enlace de una imagen o un GIF
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="banner-link"
+                        type="url"
+                        value={bannerLink}
+                        onChange={(e) => {
+                          setBannerLink(e.target.value);
+                          setLinkError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void setBannerFromLink();
+                          }
+                        }}
+                        placeholder="https://pin.it/1WFJhGyD4"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) placeholder:text-(--app-text)/35 focus:outline-none focus:border-[#7C3AED]/60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void setBannerFromLink()}
+                        disabled={linkBusy || photoBusy !== null || !bannerLink.trim()}
+                        className="px-3 py-2 rounded-lg bg-[#1A1A1D] border border-white/10 text-sm font-medium text-(--app-text) hover:bg-[#242428] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
+                      >
+                        {linkBusy ? 'Buscando…' : 'Usar enlace'}
+                      </button>
+                    </div>
+                    {linkError && (
+                      <p role="alert" className="mt-2 text-xs text-[#F04452] leading-relaxed">
+                        {linkError}
+                      </p>
+                    )}
+                    <p className="mt-2 text-[11px] text-(--app-text)/40 leading-relaxed">
+                      Sirve el enlace de la imagen y también el de la página que la contiene (Pinterest,
+                      Tenor, Imgur). Se copia a tu perfil, así que deja de depender de la otra web.
+                    </p>
                   </div>
 
                   <div className="p-4">

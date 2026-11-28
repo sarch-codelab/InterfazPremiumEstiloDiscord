@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BellRing,
@@ -17,6 +17,7 @@ import { actions } from '../store/store';
 import { AvatarDecoration } from './AvatarDecoration';
 import { ContextMenu, useContextMenu, type ContextMenuItem } from './ContextMenu';
 import { Modal } from './ui/Modal';
+import { ServerSettings } from './ServerSettings';
 import { IconButton } from './ui/IconButton';
 import { ROLE_LABEL, type SpaceRole } from '../lib/roles';
 import userRowBg from '../../../img/user-row-bg.jpg';
@@ -62,6 +63,16 @@ export function ChannelSidebar({
   const [inviteResult, setInviteResult] = useState<
     { ok: true; code: string; url: string } | { ok: false; error: string } | null
   >(null);
+  /**
+   * Ajustes DEL SERVIDOR: el engranaje de la cabecera abría antes el panel del
+   * perfil personal («Mi Cuenta»), que no dice nada del espacio. Se abre en su
+   * propia ventana y se reinicia al cambiar de espacio.
+   */
+  const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    setServerSettingsOpen(false);
+  }, [server.id]);
 
   /**
    * Crea una invitación y copia el enlace.
@@ -124,7 +135,9 @@ export function ChannelSidebar({
       byCategory.get(label)!.push(channel);
     }
     // "Sin categoría" siempre al final, aunque se haya visto antes.
-    const sorted = order.sort((a, b) => Number(a === 'Sin categoría') - Number(b === 'Sin categoría'));
+    const sorted = order.sort(
+      (a, b) => Number(a === 'Sin categoría') - Number(b === 'Sin categoría'),
+    );
     return sorted.map((label) => ({
       key: label,
       label,
@@ -296,7 +309,11 @@ export function ChannelSidebar({
             <ChevronDown className="w-4 h-4 text-(--app-text)/60 flex-shrink-0" aria-hidden />
           </button>
         </div>
-        <IconButton label="Ajustes del servidor" size="sm" onClick={onOpenSettings}>
+        <IconButton
+          label="Ajustes del servidor"
+          size="sm"
+          onClick={() => setServerSettingsOpen(true)}
+        >
           <Settings className="w-4 h-4" aria-hidden />
         </IconButton>
       </div>
@@ -503,6 +520,14 @@ export function ChannelSidebar({
           )}
         </Modal>
       )}
+
+      <ServerSettings
+        open={serverSettingsOpen}
+        onClose={() => setServerSettingsOpen(false)}
+        server={server}
+        myRole={myRole}
+        onOpenMembers={onOpenMembers}
+      />
 
       {/* Menú contextual */}
       {menu.state.open && menu.state.target && (
