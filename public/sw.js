@@ -12,7 +12,8 @@
  * un aviso genérico en vez de una notificación en blanco.
  */
 
-const CACHE = 'ryvak-v2';
+/** Cambiar este número borra la caché anterior al activarse. */
+const CACHE = 'ryvak-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -35,6 +36,21 @@ self.addEventListener('fetch', (event) => {
   // son peores que un error visible.
   if (request.url.includes('/storage/v1/') || request.url.includes('/audio/')) return;
 
+  /*
+   * Navegación: red primero SIEMPRE y sin guardar el HTML.
+   *
+   * Antes se cacheaba también el documento, así que tras publicar se seguía
+   * abriendo la versión anterior y no había forma de distinguir «no se
+   * publicó» de «estás viendo la copia vieja». Los assets llevan hash en el
+   * nombre, así que cachearlos sí es seguro; el HTML no.
+   */
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(request).then((cached) => cached ?? caches.match('/app/')))
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -42,9 +58,7 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE).then((cache) => cache.put(request, copy));
         return response;
       })
-      .catch(() =>
-        caches.match(request).then((cached) => cached || (request.mode === 'navigate' ? caches.match('/') : undefined))
-      )
+      .catch(() => caches.match(request))
   );
 });
 

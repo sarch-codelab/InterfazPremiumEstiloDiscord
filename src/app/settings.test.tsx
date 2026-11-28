@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from './App';
 import { resetSocialForTests } from './store/social';
@@ -10,6 +10,13 @@ import { actions } from './store/store';
  * pasaba absolutamente nada. Estas pruebas recorren el menú entero para que no
  * pueda volver a haber una entrada muerta.
  */
+afterEach(() => {
+  // `caches` y `serviceWorker` se falsean por prueba: se quitan al terminar.
+  delete (window as unknown as Record<string, unknown>).caches;
+  delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
   localStorage.clear();
   actions.resetAll({ demo: true });
@@ -75,5 +82,68 @@ describe('ajustes: todas las secciones tienen contenido', () => {
 
     expect(dialog.queryByText(/nunca salen de tu navegador/i)).toBeNull();
     expect(dialog.getByText(/bucket privado/i)).toBeInTheDocument();
+  });
+});
+
+/**
+ * «¿Se publicó?». El usuario preguntó exactamente eso, y desde dentro de la app
+ * no había forma de saberlo: el service worker servía la copia vieja y nada
+ * distinguía «no se desplegó» de «tu navegador tiene una versión anterior».
+ *
+ * Estas pruebas fijan que la versión se ve y que hay una salida sin tener que
+ * borrar datos del navegador a mano.
+ */
+describe('ajustes: versión y actualización forzada', () => {
+  it('enseña el build que estás viendo', async () => {
+    const dialog = await openSettings();
+    fireEvent.click(menuButton(dialog, /Cuenta y Sync/));
+
+    expect(dialog.getByRole('heading', { name: 'Versión que estás viendo' })).toBeInTheDocument();
+    // El identificador lo incrusta vite; en pruebas es la cadena declarada.
+    expect(dialog.getByText(__BUILD_ID__)).toBeInTheDocument();
+  });
+
+  it('«Forzar actualización» borra la caché y desregistra el worker', async () => {
+    const deleted: string[] = [];
+    const unregistered: string[] = [];
+    Object.defineProperty(window, 'caches', {
+      configurable: true,
+      value: {
+        keys: async () => ['ryvak-v2', 'ryvak-v3'],
+        delete: async (key: string) => {
+          deleted.push(key);
+          return true;
+        },
+      },
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistrations: async () => [
+          {
+            unregister: async () => {
+              unregistered.push('sw');
+              return true;
+            },
+          },
+        ],
+      },
+    });
+
+    // jsdom no implementa la recarga: se intercepta para no ensuciar la salida.
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, reload },
+    });
+
+    const dialog = await openSettings();
+    fireEvent.click(menuButton(dialog, /Cuenta y Sync/));
+    fireEvent.click(dialog.getByRole('button', { name: 'Forzar actualización' }));
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deleted).toEqual(['ryvak-v2', 'ryvak-v3']);
+    expect(unregistered).toHaveLength(1);
+    expect(reload).toHaveBeenCalled();
   });
 });
