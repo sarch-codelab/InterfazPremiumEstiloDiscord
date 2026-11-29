@@ -149,19 +149,34 @@ Lectura honesta de los números:
 - **10 MB de heap y 397 nodos** es un orden de magnitud por debajo de una app de chat típica. Ahí sí se
   puede decir, con números, que RYVAK es ligero.
 
+## 5c. Lo que ya está, tras el PR #41
+
+| Función | Estado | Nota |
+|---|---|---|
+| Reacciones que se guardan | ✅ | Tabla `nx_reactions`, RLS cerrada (PR #40) |
+| Reacciones **en vivo** | ✅ | Estaba publicada la tabla y nadie escuchaba: ahora sí, con `replica identity full` |
+| Historial sin tope | ✅ | Antes se cortaba en 50 y el mensaje 51 no existía para la app |
+| «Escribiendo…» | ✅ | Canal efímero, caduca solo si el otro cierra la pestaña |
+| Buscador de mensajes | ✅ | `ilike` con `%` y `_` escapados, salto al resultado |
+| Medición de rendimiento | ✅ | `/api/rendimiento`, con Chromium real |
+
+Ninguna de estas cuatro es «una función nueva que prometemos»: las cuatro estaban
+a medias y se cerraron mirando el código y la base, no la lista de deseos.
+
 ## 6. Plan propuesto, por orden de retorno
 
 | Prioridad | Qué | Por qué ahora | Tamaño estimado |
 |---|---|---|---|
 | ~~1~~ | ~~Persistir reacciones en `nx_reactions`~~ | ✅ **Hecho** (PR #40), con las políticas de lectura y escritura cerradas | — |
-| **2** | Buscador de mensajes en el canal | La función que más se echa de menos en uso diario | 1 sesión |
+| ~~2~~ | ~~Buscador de mensajes en el canal~~ | ✅ **Hecho** (PR #41): busca en la base, no solo en lo cargado | — |
+| ~~—~~ | ~~Reacciones en vivo y «escribiendo…»~~ | ✅ **Hecho** (PR #41): no estaban en el plan y eran huecos iguales | — |
 | **3** | Responder a un mensaje (cita con salto) | Sin esto, dos conversaciones a la vez son ilegibles | 1 sesión |
 | **4** | Exportar mis datos (JSON) | Nadie más lo hace; titular fácil y honesto | 1 sesión |
 | **5** | Silenciar canal/espacio | Ruido y control; hoy no hay forma de apagar un canal | 1 sesión |
 | **6** | Pins de canal | Barato una vez que exista la cita | 1 sesión |
 | **7** | Densidad de interfaz (compacta/cómoda) | Respuesta directa a la queja del rediseño de Discord | ½ sesión |
 | **8** | Dividir el bundle (1000 ms → objetivo < 600 ms) | Es el único número flojo de la medición propia | 1-2 sesiones |
-| **9** | Paginación de mensajes | Evita el «va lento» con historiales largos; aún no medido | 1 sesión |
+| ~~9~~ | ~~Paginación de mensajes~~ | ✅ **Hecho** (PR #41): «cargar anteriores» pide a la base, sin tope de 50 | — |
 
 Lo que **no** haría: bots, webhooks, hilos, tienda, nada de pago. Se compite en confianza y en lo básico
 bien hecho, no en catálogo.
