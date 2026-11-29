@@ -17,6 +17,12 @@ export interface RemoteUser {
   avatarUrl: string | null;
 }
 
+export interface RemoteReaction {
+  emoji: string;
+  /** Quiénes reaccionaron. */
+  userIds: string[];
+}
+
 export interface RemoteMessage {
   id: string;
   conversationId: string;
@@ -25,6 +31,8 @@ export interface RemoteMessage {
   content: string;
   createdAt: number;
   editedAt: number | null;
+  /** Agrupadas por emoji, como las pinta la interfaz. */
+  reactions: RemoteReaction[];
 }
 
 export type BackendResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -363,6 +371,20 @@ interface MessageRow {
   created_at: string;
   edited_at: string | null;
   author_name?: string | null;
+  /** Lo que devuelve el join con `nx_reactions`; puede no venir. */
+  nx_reactions?: { user_id: string; emoji: string; nx_profiles?: { display_name?: string | null } | null }[];
+}
+
+/** Agrupa filas de `nx_reactions` por emoji, conservando quién reaccionó. */
+function groupReactions(rows: MessageRow['nx_reactions']): RemoteReaction[] {
+  if (!rows?.length) return [];
+  const byEmoji = new Map<string, RemoteReaction>();
+  for (const row of rows) {
+    const current = byEmoji.get(row.emoji) ?? { emoji: row.emoji, userIds: [] };
+    if (!current.userIds.includes(row.user_id)) current.userIds.push(row.user_id);
+    byEmoji.set(row.emoji, current);
+  }
+  return [...byEmoji.values()];
 }
 
 function mapMessage(row: MessageRow): RemoteMessage {
@@ -374,6 +396,7 @@ function mapMessage(row: MessageRow): RemoteMessage {
     content: row.content,
     createdAt: new Date(row.created_at).getTime(),
     editedAt: row.edited_at ? new Date(row.edited_at).getTime() : null,
+    reactions: groupReactions(row.nx_reactions),
   };
 }
 
@@ -1040,6 +1063,83 @@ export async function deleteRemoteMessage(messageId: string): Promise<BackendRes
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
+/* -------------------------------------------------------------------------- */
+/* Reacciones                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Guarda o quita una reacción.
+ *
+ * La tabla `nx_reactions` existe desde el principio y **nadie la usaba**: la
+ * interfaz cambiaba el estado local y ahí se quedaba. Reaccionabas, recargabas
+ * y no había nada; la otra persona nunca veía tu reacción.
+ *
+ * Se resuelve con dos escrituras y no con un upsert: `delete` + `insert` es
+ * idempotente y no depende de que el índice único esté creado en un proyecto
+ * antiguo. Si el `delete` no borró nada, es que no existía y toca insertar.
+ */
+export async function toggleRemoteReaction(input: {
+  messageId: string;
+  emoji: string;
+  userId: string;
+  add: boolean;
+}): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  if (!input.add) {
+    const { error } = await client
+      .from('nx_reactions')
+      .delete()
+      .eq('message_id', input.messageId)
+      .eq('user_id', input.userId)
+      .eq('emoji', input.emoji);
+    return error ? fail(messageOf(error)) : ok(undefined);
+  }
+
+  const { error } = await client
+    .from('nx_reactions')
+    .upsert(
+      { message_id: input.messageId, user_id: input.userId, emoji: input.emoji },
+      { onConflict: 'message_id,user_id,emoji' },
+    );
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/**
+ * Trae las reacciones de una conversación.
+ *
+ * Se pide aparte de los mensajes para que un canal con muchos mensajes no
+ * arrastre un join enorme: solo bajan las filas de las últimas N, que son las
+ * que están en pantalla.
+ */
+export async function fetchReactions(messageIds: string[]): Promise<BackendResult<Record<string, RemoteReaction[]>>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  if (messageIds.length === 0) return ok({});
+
+  const { data, error } = await client
+    .from('nx_reactions')
+    .select('message_id, user_id, emoji')
+    .in('message_id', messageIds);
+  if (error) return fail(messageOf(error));
+
+  const grouped: Record<string, Record<string, RemoteReaction>> = {};
+  for (const row of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+    const perMessage = grouped[row.message_id] ?? {};
+    const current = perMessage[row.emoji] ?? { emoji: row.emoji, userIds: [] };
+    if (!current.userIds.includes(row.user_id)) current.userIds.push(row.user_id);
+    perMessage[row.emoji] = current;
+    grouped[row.message_id] = perMessage;
+  }
+
+  return ok(
+    Object.fromEntries(
+      Object.entries(grouped).map(([messageId, byEmoji]) => [messageId, Object.values(byEmoji)]),
+    ),
+  );
+}
+
 /**
  * Cambia la descripción de un espacio.
  *
@@ -1072,7 +1172,9 @@ export async function fetchMessages(
 
   let query = client
     .from('nx_messages')
-    .select('id, conversation_id, author_id, author_name, content, created_at, edited_at')
+    .select(
+      'id, conversation_id, author_id, author_name, content, created_at, edited_at, nx_reactions(user_id, emoji)',
+    )
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(limit);

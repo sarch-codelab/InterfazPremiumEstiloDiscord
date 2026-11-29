@@ -382,14 +382,56 @@ drop policy if exists nx_messages_delete on public.nx_messages;
 create policy nx_messages_delete on public.nx_messages
   for delete using (author_id = auth.uid());
 
--- Reacciones: visibles para quien vea el mensaje, propias para escribir.
+-- Reacciones: solo las de mensajes que ya puedes ver, y solo las tuyas al
+-- escribir.
+--
+-- La lectura estaba en `true`, así que cualquier cuenta con sesión leía las
+-- reacciones de mensajes de espacios privados ajenos (con los ids de usuario
+-- incluidos), aunque no pudiera leer el mensaje. Y `for all` con
+-- `user_id = auth.uid()` dejaba reaccionar a mensajes que ni siquiera se ven.
 drop policy if exists nx_reactions_read on public.nx_reactions;
 create policy nx_reactions_read on public.nx_reactions
-  for select using (true);
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.nx_messages m
+      where m.id = nx_reactions.message_id
+        and (
+          m.space_id is null
+          or public.nx_is_space_member(m.space_id, auth.uid())
+          or public.nx_is_space_owner(m.space_id, auth.uid())
+        )
+    )
+  );
 
 drop policy if exists nx_reactions_write on public.nx_reactions;
-create policy nx_reactions_write on public.nx_reactions
-  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists nx_reactions_insert on public.nx_reactions;
+create policy nx_reactions_insert on public.nx_reactions
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (
+      select 1 from public.nx_messages m
+      where m.id = nx_reactions.message_id
+        and (
+          m.space_id is null
+          or public.nx_is_space_member(m.space_id, auth.uid())
+          or public.nx_is_space_owner(m.space_id, auth.uid())
+        )
+    )
+  );
+
+drop policy if exists nx_reactions_update on public.nx_reactions;
+create policy nx_reactions_update on public.nx_reactions
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+drop policy if exists nx_reactions_delete on public.nx_reactions;
+create policy nx_reactions_delete on public.nx_reactions
+  for delete to authenticated
+  using (user_id = auth.uid());
 
 -- LFG: público para leer, propio para gestionar.
 drop policy if exists nx_lfg_read on public.nx_lfg_posts;
