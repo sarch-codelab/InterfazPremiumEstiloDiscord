@@ -123,6 +123,7 @@ describe('el caso de la captura: perfil bajo "me" y mensaje con uuid', () => {
             content: 'Mensaje real',
             createdAt: Date.now(),
             editedAt: null,
+            reactions: [],
           },
         ],
       },

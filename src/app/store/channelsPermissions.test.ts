@@ -170,6 +170,7 @@ describe('canales: renombrar y borrar', () => {
             content: 'hola',
             createdAt: Date.now(),
             editedAt: null,
+            reactions: [],
           },
         ],
       },

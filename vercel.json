@@ -13,6 +13,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/rendimiento",
+      "destination": "/api/rendimiento.js"
+    },
+    {
       "source": "/api/imagen",
       "destination": "/api/imagen.js"
     },
@@ -57,5 +61,11 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/rendimiento.js": {
+      "memory": 1769,
+      "maxDuration": 60
+    }
+  }
 }

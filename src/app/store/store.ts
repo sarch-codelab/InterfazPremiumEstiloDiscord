@@ -10,6 +10,7 @@ import {
   deleteRemoteMessage,
   editRemoteMessage,
   renameChannelRemote,
+  toggleRemoteReaction,
 } from '../lib/backend';
 import { isBackendConfigured } from '../lib/supabaseClient';
 import { canManage as canManageSpace } from '../lib/roles';
@@ -356,7 +357,18 @@ export function mergeRemote(input: {
           authorId: row.authorId,
           content: row.content,
           createdAt: row.createdAt,
-          reactions: [],
+          /*
+           * Las reacciones vienen del servidor, no se vacían.
+           *
+           * Aquí había `reactions: []` fijo, así que cada recarga tiraba las
+           * que hubiera: el segundo fallo del mismo problema. Ahora manda el
+           * servidor, **incluida una lista vacía** (alguien quitó su reacción).
+           * Solo si el campo no viene se conserva lo que ya había en memoria.
+           */
+          reactions:
+            row.reactions !== undefined
+              ? row.reactions.map((r) => ({ emoji: r.emoji, userIds: [...r.userIds] }))
+              : (s.messages[conversationId]?.find((m) => m.id === row.id)?.reactions ?? []),
           editedAt: row.editedAt ?? undefined,
         }));
       }
@@ -899,6 +911,10 @@ export const actions = {
     // Con sesión, tu id es el uuid de la cuenta: usar 'me' haría que tu propia
     // reacción no se marcara como tuya (y se pudiera sumar dos veces).
     const myId = getRemoteUserId() ?? OWN_USER_ID;
+    const before = state.messages[conversationId]?.find((m) => m.id === messageId)?.reactions;
+    if (!before) return;
+
+    // Cambio local inmediato: la interfaz no espera a la red.
     setState((s) => ({
       ...s,
       messages: {
@@ -924,6 +940,31 @@ export const actions = {
         }),
       },
     }));
+
+    /*
+     * Y se guarda en el servidor.
+     *
+     * Antes la reacción solo existía en este navegador: nadie más la veía y
+     * desaparecía al recargar. El `add` se calcula sobre el estado de ANTES
+     * (`before`), que es el único sitio donde se sabe si esta persona ya había
+     * reaccionado.
+     */
+    if (!isBackendConfigured()) return;
+    const hadIt = before.find((r) => r.emoji === emoji)?.userIds.includes(myId) ?? false;
+
+    void toggleRemoteReaction({ messageId, emoji, userId: myId, add: !hadIt }).then((result) => {
+      if (result.ok) return;
+      // No se finge: si el servidor lo rechazó, se restaura tal cual estaba.
+      setState((st) => ({
+        ...st,
+        messages: {
+          ...st.messages,
+          [conversationId]: (st.messages[conversationId] ?? []).map((m) =>
+            m.id === messageId ? { ...m, reactions: before.map((r) => ({ ...r, userIds: [...r.userIds] })) } : m,
+          ),
+        },
+      }));
+    });
   },
 
   markRead(conversationId: string) {

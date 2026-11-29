@@ -2,6 +2,7 @@ import {
   createChannelRemote,
   createSpaceWithChannels,
   fetchChannels,
+  fetchReactions,
   fetchMessages,
   fetchSpaces,
   sendRemoteMessage,
@@ -247,7 +248,22 @@ export async function pullAll(): Promise<boolean> {
     for (const server of current.servers) {
       for (const channel of server.channels) {
         const result = await fetchMessages(channel.id, 50);
-        if (result.ok) mergeRemote({ messages: { [channel.id]: result.data } });
+        if (!result.ok) continue;
+        mergeRemote({ messages: { [channel.id]: result.data } });
+
+        /*
+         * Las reacciones ya vienen dentro de cada mensaje (`nx_reactions`), pero
+         * se piden aparte para los mensajes que no bajaron con el join y para
+         * que un cambio de esquema no deje la interfaz sin ellas en silencio.
+         */
+        const reactions = await fetchReactions(result.data.map((m) => m.id));
+        if (reactions.ok) {
+          mergeRemote({
+            messages: {
+              [channel.id]: result.data.map((m) => ({ ...m, reactions: reactions.data[m.id] ?? [] })),
+            },
+          });
+        }
       }
     }
 
