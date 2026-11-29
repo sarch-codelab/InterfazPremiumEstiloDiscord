@@ -681,6 +681,17 @@ alter publication supabase_realtime add table public.nx_messages;
 alter publication supabase_realtime add table public.nx_lfg_posts;
 alter publication supabase_realtime add table public.nx_matches;
 
+-- Reacciones en vivo.
+--
+-- Sin esto, reaccionar en una pestaña no se veía en la otra: la tabla existía y
+-- las políticas eran correctas, pero Postgres no publicaba sus cambios. Es el
+-- tipo de fallo que no da error, simplemente no pasa nada.
+-- `replica identity full` es lo que hace que un DELETE traiga la fila completa
+-- (con `default` solo trae la clave primaria, y aquí la clave es compuesta:
+-- sin los valores no se sabría qué reacción quitar).
+alter table public.nx_reactions replica identity full;
+alter publication supabase_realtime add table public.nx_reactions;
+
 -- ---------------------------------------------------------------------------
 -- 10. DATOS DE EJEMPLO (opcional: borra este bloque si no lo quieres)
 -- ---------------------------------------------------------------------------

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Check,
@@ -20,7 +28,8 @@ import { ContextMenu, useContextMenu, type ContextMenuItem } from '../ContextMen
 import { formatDayLabel, formatFullDate, formatTime, isSameDay, shouldGroup } from '../../lib/format';
 import { pageBudget } from '../../lib/perf';
 import { useSocialState } from '../../store/social';
-import { getRemoteUserId } from '../../store/store';
+import { getRemoteUserId, subscribeTyping, typingLabel } from '../../store/store';
+import { notifyTyping, notifyTypingStopped } from '../../lib/liveMessages';
 import { LinkWarning } from './LinkWarning';
 
 const PAGE_SIZE = 30;
@@ -45,6 +54,15 @@ interface MessageListProps {
   onRetry: (id: string) => void;
   /** Marca la conversación como leída al pie. */
   onRead: () => void;
+  /**
+   * Trae de la base los mensajes anteriores al más antiguo en pantalla.
+   * Devuelve cuántos llegaron; 0 = ya no hay más.
+   */
+  onLoadOlder?: () => Promise<number>;
+  /** Mensaje al que hay que saltar (desde un resultado de búsqueda). */
+  focusMessageId?: string | null;
+  /** Ya se saltó (o no se pudo): el padre limpia el foco. */
+  onFocusHandled?: () => void;
 }
 
 export function MessageList({
@@ -60,22 +78,41 @@ export function MessageList({
   onReact,
   onRetry,
   onRead,
+  onLoadOlder,
+  focusMessageId,
+  onFocusHandled,
 }: MessageListProps) {
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [showEmoji, setShowEmoji] = useState(false);
+  /** Mientras se piden mensajes anteriores a la base. */
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  /** Ya no quedan mensajes anteriores en el servidor. */
+  const [serverExhausted, setServerExhausted] = useState(false);
   /** Archivos elegidos y todavía no enviados. Se pueden quitar antes de mandar. */
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Mensaje resaltado por venir del buscador. */
+  const [flashId, setFlashId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const menu = useContextMenu<Message>();
   const social = useSocialState();
+  /**
+   * Quién está escribiendo en esta conversación.
+   *
+   * `useSyncExternalStore` y no `useState` porque el emisor es el canal en
+   * tiempo real (fuera de React) y el consumidor es este componente: con un
+   * estado local haría falta subir el aviso por props desde la app entera.
+   */
+  const typing = useSyncExternalStore(subscribeTyping, () => typingLabel(conversationId), () => null);
+  /** Tu nombre, para el aviso de «escribiendo» que reciben los demás. */
+  const myName = myProfile?.name || users[OWN_USER_ID]?.name || 'Alguien';
 
   // Presupuesto de render: en modo liviano se pintan menos nodos.
   const budget = useMemo(() => pageBudget(document.documentElement.getAttribute('data-perf') === 'max' ? 'max' : 'balanced', visibleCount), [visibleCount]);
@@ -137,6 +174,47 @@ export function MessageList({
     };
   };
 
+  /**
+   * Saltar a un mensaje encontrado.
+   *
+   * El resultado puede ser más antiguo que lo que hay cargado: en ese caso se
+   * pide a la base hasta encontrarlo (unas pocas páginas como mucho) en vez de
+   * dejar un salto al vacío, que es lo que pasa cuando el buscador devuelve
+   * algo que la lista no tiene.
+   */
+  useEffect(() => {
+    if (!focusMessageId) return;
+    let cancelled = false;
+    const attempt = async (triesLeft: number): Promise<void> => {
+      if (cancelled) return;
+      const node = document.getElementById(`message-${focusMessageId}`);
+      if (node) {
+        node.scrollIntoView({ block: 'center' });
+        setFlashId(focusMessageId);
+        setTimeout(() => setFlashId(null), 2200);
+        // Se limpia el foco para poder volver a buscar el mismo mensaje: si el
+        // valor se quedara, el efecto no se volvería a disparar.
+        onFocusHandled?.();
+        return;
+      }
+      if (triesLeft <= 0 || !onLoadOlder) {
+        onFocusHandled?.();
+        return;
+      }
+      const added = await onLoadOlder();
+      if (added === 0) {
+        // No está en la base o no hay más: no se insiste.
+        onFocusHandled?.();
+        return;
+      }
+      await attempt(triesLeft - 1);
+    };
+    void attempt(4);
+    return () => {
+      cancelled = true;
+    };
+  }, [focusMessageId, onLoadOlder, onFocusHandled]);
+
   // Autoscroll solo si el usuario ya estaba abajo (no interrumpe la lectura).
   const lastCount = useRef(messages.length);
   useLayoutEffect(() => {
@@ -173,8 +251,10 @@ export function MessageList({
     sendRaw(text, pendingFiles.length > 0 ? pendingFiles : undefined);
     setDraft('');
     setPendingFiles([]);
+    // «Ya no escribo»: sin esto, el aviso de los demás seguía hasta caducar.
+    notifyTypingStopped(conversationId, myName);
     inputRef.current?.focus();
-  }, [draft, pendingFiles, sendRaw]);
+  }, [draft, pendingFiles, sendRaw, conversationId, myName]);
 
   const onInputKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -248,14 +328,36 @@ export function MessageList({
         aria-relevant="additions"
         aria-label={`Mensajes de ${title}`}
       >
-        {hasMore && (
+        {/*
+          Cargar anteriores.
+
+          Hay dos niveles: la ventana local (ya traída) y la base. Antes el
+          botón solo hacía el primero, así que a partir del mensaje 51 el
+          historial **no se podía alcanzar**: la app ni siquiera sabía que
+          existía. Ahora, cuando la ventana local se agota, se pide a la base.
+        */}
+        {(hasMore || (onLoadOlder && !serverExhausted)) && (
           <div className="flex justify-center mb-4">
             <button
               type="button"
-              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-              className="px-3 py-1.5 text-xs font-medium rounded-full bg-(--app-bg-2) border border-white/10 text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3) transition-colors"
+              disabled={loadingOlder}
+              onClick={() => {
+                if (hasMore) {
+                  setVisibleCount((c) => c + PAGE_SIZE);
+                  return;
+                }
+                if (!onLoadOlder) return;
+                setLoadingOlder(true);
+                void onLoadOlder()
+                  .then((count) => {
+                    if (count === 0) setServerExhausted(true);
+                    else setVisibleCount((c) => c + count);
+                  })
+                  .finally(() => setLoadingOlder(false));
+              }}
+              className="px-3 py-1.5 text-xs font-medium rounded-full bg-(--app-bg-2) border border-white/10 text-(--app-text)/70 hover:text-(--app-text) hover:bg-(--app-bg-3) transition-colors disabled:opacity-60"
             >
-              Cargar mensajes anteriores
+              {loadingOlder ? 'Buscando más…' : 'Cargar mensajes anteriores'}
             </button>
           </div>
         )}
@@ -285,7 +387,7 @@ export function MessageList({
           const editing = editingId === msg.id;
 
           return (
-            <div key={msg.id}>
+            <div key={msg.id} id={`message-${msg.id}`}>
               {newDay && (
                 <div className="flex items-center gap-3 my-4" role="separator">
                   <div className="flex-1 h-px bg-white/10" />
@@ -299,7 +401,7 @@ export function MessageList({
               <div
                 className={`group relative flex gap-3 px-2 rounded-lg transition-colors duration-150 hover:bg-(--app-bg-2)/50 ${
                   grouped ? 'py-0.5' : 'pt-2 pb-1'
-                }`}
+                } ${flashId === msg.id ? 'ring-2 ring-[#A3F51E]/70 bg-[#A3F51E]/10' : ''}`}
                 onContextMenu={(e) => menu.open(e, msg)}
               >
                 {grouped ? (
@@ -462,6 +564,20 @@ export function MessageList({
         <div ref={bottomRef} />
       </div>
 
+      {/* Quién está escribiendo. Alto fijo para que el compositor no salte. */}
+      <div className="h-5 px-3 sm:px-5 flex items-center">
+        {typing && (
+          <p className="text-[11px] text-(--app-text)/55 truncate" role="status" aria-live="polite">
+            <span className="inline-flex gap-0.5 mr-1.5 align-middle" aria-hidden>
+              <span className="w-1 h-1 rounded-full bg-[#A3F51E] animate-pulse" />
+              <span className="w-1 h-1 rounded-full bg-[#A3F51E] animate-pulse [animation-delay:150ms]" />
+              <span className="w-1 h-1 rounded-full bg-[#A3F51E] animate-pulse [animation-delay:300ms]" />
+            </span>
+            {typing}…
+          </p>
+        )}
+      </div>
+
       {/* Emoji rápido */}
       {showEmoji && (
         <div className="px-3 sm:px-5 pb-1">
@@ -551,7 +667,11 @@ export function MessageList({
               id="composer-input"
               ref={inputRef}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (isChannel) notifyTyping(conversationId, myName);
+                else if (e.target.value.trim() === '') notifyTypingStopped(conversationId, myName);
+              }}
               onKeyDown={onInputKeyDown}
               rows={1}
               placeholder={`Enviar mensaje a ${isChannel ? `#${title}` : title}`}

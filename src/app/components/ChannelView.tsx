@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Hash, Lock, Music, Search, Users, Volume2 } from 'lucide-react';
 import type { Channel, Message, User } from '../types';
 import { actions, useAppState } from '../store/store';
 import { MessageList } from './chat/MessageList';
+import { SearchPanel } from './chat/SearchPanel';
+import { setPendingJump, takePendingJump } from '../store/store';
 import { linkAttachment, uploadAttachment } from '../lib/attachments';
 import { IconButton } from './ui/IconButton';
 import type { SpaceRole } from '../lib/roles';
@@ -17,6 +19,8 @@ interface ChannelViewProps {
   onBack: () => void;
   onToggleMembers: () => void;
   membersOpen: boolean;
+  /** Mensaje al que hay que saltar al entrar (desde el buscador). */
+  jumpToMessageId?: string | null;
   /**
    * Tu rol en este espacio. `null` con el espacio ya cargado significa que **no
    * estás dentro**: no eres miembro ni propietario.
@@ -24,6 +28,8 @@ interface ChannelViewProps {
   myRole?: SpaceRole | null;
   /** La app ya sabe quién eres y en qué espacio estás (para no avisar antes). */
   roleResolved?: boolean;
+  /** Abrir otro canal del mismo espacio (desde un resultado de búsqueda). */
+  onOpenChannel?: (channelId: string, messageId: string) => void;
 }
 
 export function ChannelView({
@@ -38,6 +44,8 @@ export function ChannelView({
   membersOpen,
   myRole = null,
   roleResolved = false,
+  onOpenChannel,
+  jumpToMessageId = null,
 }: ChannelViewProps) {
   // Tu perfil, para resolver tus propios mensajes antiguos.
   const profile = useAppState().profile;
@@ -48,6 +56,17 @@ export function ChannelView({
    */
   const notAMember = roleResolved && myRole === null;
   const conversationId = channel.id;
+  /** Buscador de mensajes del espacio abierto. */
+  const [searchOpen, setSearchOpen] = useState(false);
+  /**
+   * Mensaje al que se quiere saltar desde el buscador.
+   *
+   * Arranca con el que venga por props: al abrir un canal desde un resultado,
+   * la vista se monta nueva y el estado local empezaría vacío.
+   */
+  const [focusMessageId, setFocusMessageId] = useState<string | null>(
+    jumpToMessageId ?? takePendingJump(),
+  );
 
   /**
    * Envía texto y, si hay archivos, los sube y los enlaza al mensaje.
@@ -85,8 +104,29 @@ export function ChannelView({
   const retry = useCallback((id: string) => actions.retryMessage(conversationId, id), [conversationId]);
   const read = useCallback(() => actions.markRead(conversationId), [conversationId]);
 
+  /**
+   * Trae mensajes anteriores de la base.
+   *
+   * El compositor ya sabía paginar sobre lo cargado; esto es lo que hace que
+   * existan los mensajes 51 en adelante.
+   */
+  const loadOlder = useCallback(
+    () => actions.loadOlderMessages(conversationId),
+    [conversationId],
+  );
+
   const [attachError, setAttachError] = useState<string | null>(null);
   const isVoice = channel.type === 'voice';
+
+  /*
+   * Al cambiar de canal, este componente se reutiliza (no se remonta): el
+   * estado de arriba se queda con el valor del canal anterior. Si venimos de un
+   * resultado del buscador, el salto pendiente se recoge aquí.
+   */
+  useEffect(() => {
+    const pending = takePendingJump();
+    if (pending) setFocusMessageId(pending);
+  }, [channel.id]);
 
   return (
     <div className="flex-1 min-w-0 flex flex-col">
@@ -132,11 +172,40 @@ export function ChannelView({
           >
             <Users className="w-5 h-5" aria-hidden />
           </IconButton>
-          <IconButton label="Buscar en el canal" disabled className="hidden md:inline-flex">
+          {/* Antes estaba deshabilitado: no había búsqueda. Ahora abre el
+              buscador del espacio. */}
+          <IconButton
+            label="Buscar en los mensajes"
+            active={searchOpen}
+            onClick={() => setSearchOpen((v) => !v)}
+          >
             <Search className="w-5 h-5" aria-hidden />
           </IconButton>
         </div>
       </header>
+
+      {searchOpen && !isVoice && (
+        <SearchPanel
+          spaceId={serverId}
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onGoTo={(message) => {
+            /*
+             * Ir al mensaje: se coloca en el canal del resultado y se resalta
+             * uno o dos segundos. Si el mensaje es más antiguo que lo cargado,
+             * la lista lo pedirá al llegar (cargar anteriores).
+             */
+            setSearchOpen(false);
+            setFocusMessageId(message.id);
+            if (message.conversationId !== conversationId) {
+              // La vista de destino se monta nueva: el salto se deja pendiente
+              // y lo recoge al aparecer.
+              setPendingJump(message.id);
+              onOpenChannel?.(message.conversationId, message.id);
+            }
+          }}
+        />
+      )}
 
       {isVoice ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
@@ -213,6 +282,9 @@ export function ChannelView({
           onReact={react}
           onRetry={retry}
           onRead={read}
+          onLoadOlder={loadOlder}
+          focusMessageId={focusMessageId}
+          onFocusHandled={() => setFocusMessageId(null)}
         />
         </>
       )}

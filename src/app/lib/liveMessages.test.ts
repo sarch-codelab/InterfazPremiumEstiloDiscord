@@ -24,6 +24,12 @@ vi.mock('./backend', () => ({
     (globalThis as unknown as Record<string, unknown>).__handlers = h;
     return () => undefined;
   }),
+  // El canal de «escribiendo» va aparte: aquí solo se comprueba que se abre y
+  // que su cierre se guarda para el `stopLiveMessages`.
+  subscribeToTyping: vi.fn(async () => () => undefined),
+  broadcastTyping: vi.fn(async () => undefined),
+  broadcastTypingStop: vi.fn(async () => undefined),
+  stopTypingChannels: vi.fn(async () => undefined),
 }));
 
 vi.mock('./notificationSound', () => ({

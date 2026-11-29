@@ -42,7 +42,7 @@ Esto es lo incómodo y es lo que hay:
 
 | Función | Discord | RYVAK hoy | Consecuencia |
 |---|---|---|---|
-| **Reacciones** | Persisten, las ve todo el mundo, historial completo | **Solo en tu navegador**. `nx_reactions` existe en la base con RLS y el código **no la usa** | Reaccionas y nadie lo ve; recargas y desaparece. Es el hueco más visible |
+| **Reacciones** | Persisten, las ve todo el mundo | ✅ **Ya persistidas** (PR #40): se escriben en `nx_reactions`, se cargan al abrir y el servidor manda sobre una lista vacía | Resuelto. Antes solo existían en tu navegador y recargar las borraba |
 | **Buscar en mensajes** | Buscador por servidor/canal con filtros | Solo se buscan miembros y conversaciones | En un canal con 300 mensajes, encontrar algo es bajar a mano |
 | **Responder / citar** | Cita con salto al original | No existe | En conversaciones cruzadas se pierde el hilo |
 | **Fijados (pins)** | Mensajes fijados por canal | No existe | Lo importante se pierde hacia arriba |
@@ -103,7 +103,7 @@ es una ventaja de producto, no un detalle.
 
 Para no mentirnos:
 
-- **No hay números de rendimiento.** Decir «somos más ligeros que Discord» sin medirlo es marketing.
+- ~~No hay números de rendimiento.~~ **Ya los hay** (ver §5b): medidos en Chrome real dentro de Vercel.
 - **No hay soporte.** Si alguien pierde su cuenta hoy, no hay a quién escribir. Con dos cuentas da igual;
   con doscientas, no.
 - **La base está sin probar con volumen.** Todas las políticas y consultas se han probado con un puñado de
@@ -114,18 +114,54 @@ Para no mentirnos:
 
 ---
 
+## 5b. Números reales de RYVAK (medidos, no estimados)
+
+Medición propia con `/api/rendimiento`: Chromium 158 abierto dentro de una función de Vercel, contra
+`ryvak-gg.vercel.app/app/`. **Son cifras de servidor y sin throttling de red ni CPU**, así que un móvil
+en 4G tardará más; sirven de suelo, no de techo.
+
+| Métrica | Escritorio (1440 px) | Móvil (375 px) |
+|---|---|---|
+| De la petición a la primera interacción | **1000 ms** | **763 ms** |
+| TTFB | 2 ms | 21 ms |
+| Primer pintado | 304 ms | 96 ms |
+| Primer contenido pintado (FCP) | 364 ms | **160 ms** |
+| `DOMContentLoaded` | 289 ms | 81 ms |
+| Carga completa | 300 ms | 94 ms |
+| Heap de JS | 10 MB | 10 MB |
+| Nodos en el DOM | 160 | 397 |
+| Listeners de eventos | 160 | 474 |
+| Peticiones | 7 | 7 |
+
+Bundle real: **222 KB gzip** (788 KB sin comprimir) en un solo archivo.
+
+Lectura honesta de los números:
+
+- **FCP 160-364 ms es bueno.** Un chat como Discord tarda del orden de segundos en arrancar en un portátil
+  medio; aquí la primera pintura está por debajo de 400 ms.
+- **1000 ms hasta poder interactuar en escritorio es el número a bajar**, y no es del render: es la espera
+  a que el bundle (222 KB gzip) se descargue y evalúe. Candidatos: dividir el bundle y cargar Ajustes,
+  perfil, ajustes del servidor y vistas de juego bajo demanda.
+- **`transferKb: 0`** no significa que no baje nada: son peticiones servidas de caché o sin `transferSize`
+  (por ejemplo, las del propio CDP). Conviene no citarlo hasta arreglar esa medición.
+- **474 listeners en móvil vs 160 en escritorio** es sospechoso: en móvil se montan paneles que en
+  escritorio no. Merece una mirada antes de que crezca.
+- **10 MB de heap y 397 nodos** es un orden de magnitud por debajo de una app de chat típica. Ahí sí se
+  puede decir, con números, que RYVAK es ligero.
+
 ## 6. Plan propuesto, por orden de retorno
 
 | Prioridad | Qué | Por qué ahora | Tamaño estimado |
 |---|---|---|---|
-| **1** | Persistir reacciones en `nx_reactions` (leer al abrir, escribir al reaccionar) | Es lo más visible que está roto: la UI ya existe, la tabla ya existe | 1 sesión |
+| ~~1~~ | ~~Persistir reacciones en `nx_reactions`~~ | ✅ **Hecho** (PR #40), con las políticas de lectura y escritura cerradas | — |
 | **2** | Buscador de mensajes en el canal | La función que más se echa de menos en uso diario | 1 sesión |
 | **3** | Responder a un mensaje (cita con salto) | Sin esto, dos conversaciones a la vez son ilegibles | 1 sesión |
 | **4** | Exportar mis datos (JSON) | Nadie más lo hace; titular fácil y honesto | 1 sesión |
 | **5** | Silenciar canal/espacio | Ruido y control; hoy no hay forma de apagar un canal | 1 sesión |
 | **6** | Pins de canal | Barato una vez que exista la cita | 1 sesión |
 | **7** | Densidad de interfaz (compacta/cómoda) | Respuesta directa a la queja del rediseño de Discord | ½ sesión |
-| **8** | Paginación de mensajes + medición de rendimiento | Evita el primer «va lento» antes de que ocurra | 2 sesiones |
+| **8** | Dividir el bundle (1000 ms → objetivo < 600 ms) | Es el único número flojo de la medición propia | 1-2 sesiones |
+| **9** | Paginación de mensajes | Evita el «va lento» con historiales largos; aún no medido | 1 sesión |
 
 Lo que **no** haría: bots, webhooks, hilos, tienda, nada de pago. Se compite en confianza y en lo básico
 bien hecho, no en catálogo.
@@ -137,4 +173,6 @@ bien hecho, no en catálogo.
 > «Discord cambió tu espacio sin preguntarte. RYVAK te deja ver los mensajes, las reacciones y los datos
 > que son tuyos — y si algo falla, te dice por qué.»
 
-Se puede sostener con lo que hay hoy, salvo las reacciones: **por eso van las primeras**.
+Se puede sostener con lo que hay hoy: las reacciones ya se guardan y la medición propia da **222 KB gzip,
+FCP por debajo de 400 ms y 10 MB de heap**. Los números concretos se citan solo cuando la medición está
+hecha (ver §5b), no de memoria.
