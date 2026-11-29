@@ -7,6 +7,7 @@
  * conserva el comportamiento local-first.
  */
 
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getClient, isBackendConfigured, resetClientForTests } from './supabaseClient';
 
 export interface RemoteUser {
@@ -1063,6 +1064,172 @@ export async function deleteRemoteMessage(messageId: string): Promise<BackendRes
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
+/**
+ * Busca texto en los mensajes de un espacio.
+ *
+ * Antes solo se buscaban personas y conversaciones: encontrar algo dicho hace
+ * una semana era bajar a mano. Se busca con `ilike` (que Postgres resuelve con
+ * el índice trigram si existe; aquí basta con que no traiga el historial
+ * entero) y se limita el resultado, no la búsqueda.
+ *
+ * El filtro por espacio lo impone RLS, no esta consulta: si intentas buscar en
+ * un espacio que no es tuyo, la base devuelve vacío.
+ */
+/**
+ * Convierte un término en patrón de LIKE, escapando lo que LIKE interpreta.
+ *
+ * Sin esto, buscar «100%» devolvía cualquier cosa que empezara por 100 y
+ * buscar `_` traía todos los mensajes. Se exporta para poder probarlo: replicar
+ * esta expresión regular en la prueba no probaría el código real.
+ */
+export function likePatternForTests(term: string): string {
+  return `%${term.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+export async function searchMessages(input: {
+  spaceId: string;
+  term: string;
+  limit?: number;
+}): Promise<BackendResult<RemoteMessage[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const term = input.term.trim();
+  if (term.length < 2) return ok([]);
+
+  /*
+   * El `%` y el `_` de LIKE se escapan: sin esto, buscar «100%» devolvía
+   * cualquier cosa y buscar `_` traía todos los mensajes.
+   */
+  const pattern = likePatternForTests(term);
+
+  const { data, error } = await client
+    .from('nx_messages')
+    .select('id, conversation_id, author_id, author_name, content, created_at, edited_at, nx_reactions(user_id, emoji)')
+    .eq('space_id', input.spaceId)
+    .ilike('content', pattern)
+    .order('created_at', { ascending: false })
+    .limit(input.limit ?? 30);
+
+  if (error) return fail(messageOf(error));
+  return ok((data as MessageRow[]).map(mapMessage));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Escribiendo…                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Aviso de «escribiendo» por canal efímero (broadcast).
+ *
+ * No va por Postgres: no hay tabla de quién escribe y no debe haberla (un dato
+ * que sobra a los dos segundos llenaría la base de ruido). El canal `broadcast`
+ * de Realtime reenvía a los suscritos y no guarda nada.
+ *
+ * **Un solo canal por conversación, compartido para enviar y recibir.** La
+ * primera versión abría un canal, mandaba el aviso y lo cerraba: funcionaba,
+ * pero cada tecla pagaba un `join`/`leave` de WebSocket y, si dos componentes
+ * usaban el mismo nombre de canal, Supabase se queja de suscripción doble.
+ */
+type TypingHandlers = { onTyping?: (name: string) => void; onStop?: (name: string) => void };
+
+interface TypingChannel {
+  channel: RealtimeChannel;
+  handlers: TypingHandlers;
+  /** Se resuelve cuando el canal está suscrito (o falla, para no colgarse). */
+  ready: Promise<void>;
+}
+
+const typingChannels = new Map<string, TypingChannel>();
+
+async function typingChannel(conversationId: string): Promise<TypingChannel | null> {
+  const existing = typingChannels.get(conversationId);
+  if (existing) return existing;
+
+  const client = await getClient();
+  if (!client) return null;
+
+  // Otra llamada pudo crearlo mientras se esperaba al cliente.
+  const raced = typingChannels.get(conversationId);
+  if (raced) return raced;
+
+  const handlers: TypingHandlers = {};
+  let markReady: () => void = () => undefined;
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
+
+  const channel = client
+    .channel(`typing:${conversationId}`, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'typing' }, (payload: { payload?: { name?: string } }) => {
+      const name = payload?.payload?.name;
+      if (typeof name === 'string' && name) handlers.onTyping?.(name);
+    })
+    .on('broadcast', { event: 'typing-stop' }, (payload: { payload?: { name?: string } }) => {
+      const name = payload?.payload?.name;
+      if (typeof name === 'string' && name) handlers.onStop?.(name);
+    });
+
+  channel.subscribe((status) => {
+    // Con error también se suelta: si no, el compositor esperaría para siempre
+    // y el aviso no saldría nunca.
+    if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      markReady();
+    }
+  });
+
+  const entry: TypingChannel = { channel, handlers, ready };
+  typingChannels.set(conversationId, entry);
+  return entry;
+}
+
+/** Avisa de que estás escribiendo en un canal. */
+export async function broadcastTyping(conversationId: string, name: string): Promise<void> {
+  const entry = await typingChannel(conversationId);
+  if (!entry) return;
+  await entry.ready;
+  await entry.channel.send({ type: 'broadcast', event: 'typing', payload: { name } });
+}
+
+/** Avisa de que dejaste de escribir. */
+export async function broadcastTypingStop(conversationId: string, name: string): Promise<void> {
+  const entry = await typingChannel(conversationId);
+  if (!entry) return;
+  await entry.ready;
+  await entry.channel.send({ type: 'broadcast', event: 'typing-stop', payload: { name } });
+}
+
+/** Escucha a quien esté escribiendo en ese canal. Devuelve el cierre. */
+export async function subscribeToTyping(
+  conversationId: string,
+  onTyping: (name: string) => void,
+  onStop?: (name: string) => void,
+): Promise<() => void> {
+  const entry = await typingChannel(conversationId);
+  if (!entry) return () => undefined;
+  entry.handlers.onTyping = onTyping;
+  entry.handlers.onStop = onStop;
+  return () => {
+    // Se quitan los manejadores, no el canal: quien envía lo sigue usando.
+    if (entry.handlers.onTyping === onTyping) entry.handlers.onTyping = undefined;
+    if (entry.handlers.onStop === onStop) entry.handlers.onStop = undefined;
+  };
+}
+
+/** Cierra todos los canales de «escribiendo». Se usa al salir y en pruebas. */
+export async function stopTypingChannels(): Promise<void> {
+  const client = await getClient();
+  const entries = [...typingChannels.values()];
+  typingChannels.clear();
+  for (const entry of entries) {
+    try {
+      if (client) await client.removeChannel(entry.channel);
+    } catch {
+      /* limpieza best-effort */
+    }
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* Reacciones                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -1196,6 +1363,8 @@ export async function subscribeToConversation(
     onInsert: (m: RemoteMessage) => void;
     onUpdate: (m: RemoteMessage) => void;
     onDelete: (id: string) => void;
+    /** Una reacción que alguien puso o quitó, en vivo. */
+    onReaction?: (messageId: string, emoji: string, userId: string, added: boolean) => void;
   },
 ): Promise<() => void> {
   const client = await getClient();
@@ -1236,6 +1405,36 @@ export async function subscribeToConversation(
       (payload) => {
         const old = payload.old as { id?: string };
         if (old.id) handlers.onDelete(old.id);
+      },
+    )
+    /*
+     * Reacciones.
+     *
+     * No se filtran por conversación en la base (la tabla no tiene esa columna
+     * y PostgREST solo filtra por columnas de la propia tabla), así que llegan
+     * las de todos los canales donde tengas permiso y aquí se descartan las que
+     * no son de un mensaje conocido. Antes ni siquiera se escuchaban: si
+     * alguien reaccionaba mientras tenías el canal delante, no lo veías hasta
+     * recargar.
+     */
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'nx_reactions' },
+      (payload) => {
+        const row = payload.new as { message_id?: string; user_id?: string; emoji?: string };
+        if (row.message_id && row.user_id && row.emoji) {
+          handlers.onReaction?.(row.message_id, row.emoji, row.user_id, true);
+        }
+      },
+    )
+    .on(
+      'postgres_changes',
+      { event: 'DELETE', schema: 'public', table: 'nx_reactions' },
+      (payload) => {
+        const row = payload.old as { message_id?: string; user_id?: string; emoji?: string };
+        if (row.message_id && row.user_id && row.emoji) {
+          handlers.onReaction?.(row.message_id, row.emoji, row.user_id, false);
+        }
       },
     )
     .subscribe();

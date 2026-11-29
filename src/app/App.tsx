@@ -543,6 +543,13 @@ export default function App() {
           membersOpen={membersOpen}
           myRole={myRole}
           roleResolved={roleResolved && resolvedChannel.server.isRemote === true}
+          onOpenChannel={(channelId) =>
+            navigate({
+              name: 'channel',
+              serverId: resolvedChannel.server.id,
+              channelId,
+            })
+          }
         />
       );
     }

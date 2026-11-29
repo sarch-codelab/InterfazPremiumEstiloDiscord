@@ -9,6 +9,7 @@ import {
   deleteChannelRemote,
   deleteRemoteMessage,
   editRemoteMessage,
+  fetchMessages,
   renameChannelRemote,
   toggleRemoteReaction,
 } from '../lib/backend';
@@ -205,7 +206,9 @@ export function mergeLiveMessage(conversationId: string, remote: RemoteMessage):
       authorId: remote.authorId,
       content: remote.content,
       createdAt: remote.createdAt,
-      reactions: [],
+      // Se respeta lo que venga; el `[]` fijo borraba las reacciones en cada
+      // actualización en vivo de un mensaje.
+      reactions: remote.reactions?.map((r) => ({ emoji: r.emoji, userIds: [...r.userIds] })) ?? [],
       editedAt: remote.editedAt ?? undefined,
     };
 
@@ -218,6 +221,52 @@ export function mergeLiveMessage(conversationId: string, remote: RemoteMessage):
       ...s,
       messages: { ...s.messages, [conversationId]: next.sort((a, b) => a.createdAt - b.createdAt) },
     };
+  });
+}
+
+/**
+ * Aplica una reacción que llegó por el canal en vivo.
+ *
+ * Llega con el id del mensaje, no de la conversación, así que se busca en todas
+ * (son pocas y el coste es un `find`). Quien reacciona puede ser cualquiera,
+ * incluido tú desde otra pestaña: por eso se aplica también la tuya y se evita
+ * duplicar comprobando el `userIds`.
+ */
+export function mergeLiveReaction(messageId: string, emoji: string, userId: string, added: boolean): void {
+  setState((s) => {
+    let changed = false;
+    const messages: Record<string, Message[]> = {};
+
+    for (const [conversationId, rows] of Object.entries(s.messages)) {
+      if (!rows.some((m) => m.id === messageId)) continue;
+
+      messages[conversationId] = rows.map((m) => {
+        if (m.id !== messageId) return m;
+        const reactions = m.reactions.map((r) => ({ ...r, userIds: [...r.userIds] }));
+        const existing = reactions.find((r) => r.emoji === emoji);
+
+        if (added) {
+          if (existing) {
+            if (existing.userIds.includes(userId)) return m;
+            existing.userIds.push(userId);
+          } else {
+            reactions.push({ emoji, userIds: [userId] });
+          }
+        } else {
+          if (!existing?.userIds.includes(userId)) return m;
+          existing.userIds = existing.userIds.filter((id) => id !== userId);
+        }
+
+        changed = true;
+        return {
+          ...m,
+          reactions: reactions.filter((r) => r.userIds.length > 0),
+        };
+      });
+    }
+
+    if (!changed) return s;
+    return { ...s, messages };
   });
 }
 
@@ -444,8 +493,162 @@ export function unreadCount(s: AppState, conversationId: string): number {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Salto pendiente                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Mensaje al que hay que saltar al abrir un canal.
+ *
+ * Vive fuera del estado de React porque no es dato de la app: es una intención
+ * de un instante (vengo de un resultado del buscador, llévame a este mensaje).
+ * Si estuviera en el estado, habría que acordarse de limpiarlo y acabaría
+ * reabriendo el mismo mensaje al volver al canal.
+ */
+let pendingJump: string | null = null;
+
+export function setPendingJump(messageId: string | null): void {
+  pendingJump = messageId;
+}
+
+export function takePendingJump(): string | null {
+  const id = pendingJump;
+  pendingJump = null;
+  return id;
+}
+
+
+/* -------------------------------------------------------------------------- */
 /* Acciones                                                                    */
 /* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Escribiendo…                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Quién está escribiendo en cada conversación, y hasta cuándo.
+ *
+ * Es estado efímero: no se guarda en `localStorage` ni en la base. Vive aquí y
+ * no en el árbol de React porque lo consume el compositor y lo produce el canal
+ * en tiempo real, que no son el mismo componente.
+ *
+ * Se guarda una marca de tiempo y no un booleano porque el evento de «dejó de
+ * escribir» puede perderse (pestaña cerrada, red cortada) y entonces el aviso
+ * se quedaría para siempre. Cada 3 s se descarta a quien lleve 6 sin avisar.
+ */
+export interface TypingEntry {
+  name: string;
+  until: number;
+}
+
+const typing = new Map<string, Map<string, TypingEntry>>();
+const typingListeners = new Set<() => void>();
+
+export function getTypingUsers(conversationId: string): TypingEntry[] {
+  const people = typing.get(conversationId);
+  if (!people) return [];
+  const now = Date.now();
+  return [...people.values()].filter((entry) => entry.until > now);
+}
+
+/** Marca a alguien como escribiendo. `ttlMs` corto: el emisor reenvía. */
+export function setTypingUser(conversationId: string, userId: string, name: string, ttlMs = 6000): void {
+  const people = typing.get(conversationId) ?? new Map<string, TypingEntry>();
+  people.set(userId, { name, until: Date.now() + ttlMs });
+  typing.set(conversationId, people);
+  typingListeners.forEach((listener) => listener());
+  startTypingSweeper();
+}
+
+/**
+ * Revisa cada segundo si alguien caducó.
+ *
+ * Sin esto, el aviso de «Ana está escribiendo» se quedaba en pantalla para
+ * siempre cuando Ana cerraba la pestaña: el dato caducaba pero nadie avisaba a
+ * React, así que no volvía a pintarse.
+ */
+let sweeper: ReturnType<typeof setInterval> | null = null;
+
+function startTypingSweeper(): void {
+  if (sweeper !== null) return;
+  sweeper = setInterval(() => {
+    const now = Date.now();
+    let anyActive = false;
+    let changed = false;
+
+    for (const [conversationId, people] of typing) {
+      for (const [userId, entry] of people) {
+        if (entry.until <= now) {
+          people.delete(userId);
+          changed = true;
+        } else {
+          anyActive = true;
+        }
+      }
+      if (people.size === 0) typing.delete(conversationId);
+    }
+
+    if (changed) typingListeners.forEach((listener) => listener());
+    if (!anyActive && sweeper !== null) {
+      clearInterval(sweeper);
+      sweeper = null;
+    }
+  }, 1000);
+  // En pruebas (y al cerrar sesión) no debe quedar un temporizador vivo.
+  if (typeof sweeper === 'object' && sweeper !== null && 'unref' in sweeper) {
+    (sweeper as { unref?: () => void }).unref?.();
+  }
+}
+
+export function clearTypingUser(conversationId: string, userId: string): void {
+  const people = typing.get(conversationId);
+  if (!people?.delete(userId)) return;
+  typingListeners.forEach((listener) => listener());
+}
+
+/**
+ * Quita un aviso por nombre.
+ *
+ * El canal efímero de «escribiendo» no lleva id de usuario (sería otro dato
+ * personal más viajando), así que el «dejó de escribir» se casa por nombre. Con
+ * dos personas llamadas igual se quitan las dos: es un aviso de dos segundos,
+ * no una lista de asistencia.
+ */
+export function clearTypingByName(conversationId: string, name: string): void {
+  const people = typing.get(conversationId);
+  if (!people) return;
+  let changed = false;
+  for (const [userId, entry] of people) {
+    if (entry.name === name) {
+      people.delete(userId);
+      changed = true;
+    }
+  }
+  if (changed) typingListeners.forEach((listener) => listener());
+}
+
+/** Borra todos los avisos (al cerrar sesión o cambiar de cuenta). */
+export function clearAllTyping(): void {
+  if (typing.size === 0) return;
+  typing.clear();
+  typingListeners.forEach((listener) => listener());
+}
+
+export function subscribeTyping(listener: () => void): () => void {
+  typingListeners.add(listener);
+  return () => {
+    typingListeners.delete(listener);
+  };
+}
+
+/** Texto para pintar: «Ana está escribiendo», «Ana y Luis…», «3 personas…». */
+export function typingLabel(conversationId: string): string | null {
+  const people = getTypingUsers(conversationId);
+  if (people.length === 0) return null;
+  if (people.length === 1) return `${people[0].name} está escribiendo`;
+  if (people.length === 2) return `${people[0].name} y ${people[1].name} están escribiendo`;
+  return `${people.length} personas están escribiendo`;
+}
 
 export const actions = {
   setTheme(theme: ThemeId) {
@@ -965,6 +1168,46 @@ export const actions = {
         },
       }));
     });
+  },
+
+  /**
+   * Trae mensajes anteriores a los que ya están en pantalla.
+   *
+   * La interfaz ya sabía paginar visualmente, pero solo sobre los 50 que se
+   * cargaban al abrir: a partir del mensaje 51 no existían para la app. Esto
+   * pide a la base los de antes del más antiguo y los **antepone**.
+   *
+   * Devuelve cuántos llegaron para que la interfaz sepa si parar.
+   */
+  async loadOlderMessages(conversationId: string, pageSize = 50): Promise<number> {
+    const current = state.messages[conversationId] ?? [];
+    const oldest = current[0];
+    if (!oldest) return 0;
+
+    const result = await fetchMessages(conversationId, pageSize, oldest.createdAt);
+    if (!result.ok) return 0;
+
+    const known = new Set(current.map((m) => m.id));
+    const older = result.data
+      .filter((row) => !known.has(row.id))
+      .map((row) => ({
+        id: row.id,
+        authorId: row.authorId,
+        content: row.content,
+        createdAt: row.createdAt,
+        reactions: row.reactions.map((r) => ({ emoji: r.emoji, userIds: [...r.userIds] })),
+        editedAt: row.editedAt ?? undefined,
+      }));
+    if (older.length === 0) return 0;
+
+    setState((s) => ({
+      ...s,
+      messages: {
+        ...s.messages,
+        [conversationId]: [...older, ...(s.messages[conversationId] ?? [])],
+      },
+    }));
+    return older.length;
   },
 
   markRead(conversationId: string) {
