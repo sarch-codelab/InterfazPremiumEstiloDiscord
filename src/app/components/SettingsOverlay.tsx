@@ -485,7 +485,7 @@ export function SettingsOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md animate-in fade-in duration-150 pt-[env(safe-area-inset-top)]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -958,6 +958,10 @@ export function SettingsOverlay({
                           setSigningOut(true);
                           const remote = await signOut();
                           setSigningOut(false);
+                          // Suelta identidad, roles y amigos: si no, la lista
+                          // de amigos y los permisos de la cuenta anterior
+                          // seguían vivos en el navegador.
+                          actions.signOut();
                           onSignedOut?.();
                           setNotice(
                             remote
@@ -976,6 +980,7 @@ export function SettingsOverlay({
                         onClick={() => {
                           // Borra todo rastro local sin depender del servidor.
                           clearLocalSession();
+                          actions.signOut();
                           onSignedOut?.();
                           setNotice('Se borraron las credenciales guardadas de este navegador.');
                           onClose();

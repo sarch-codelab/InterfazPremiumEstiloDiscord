@@ -76,7 +76,7 @@ export function HomePage({
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-(--app-bg-1)">
-      <header className="h-12 px-4 flex items-center justify-between border-b border-white/10">
+      <header className="h-[calc(3rem+var(--safe-top,0px))] pt-[var(--safe-top,0px)] px-4 flex items-center justify-between border-b border-white/10">
         <div className="flex items-center gap-2">
           <span aria-hidden className="w-2 h-2 rounded-full bg-[#A3F51E]" />
           <h1 className="font-bold text-(--app-text) text-sm">Inicio</h1>

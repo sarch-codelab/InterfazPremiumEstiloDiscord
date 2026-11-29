@@ -24,10 +24,18 @@ import { IconButton } from '../ui/IconButton';
 
 interface LfgViewProps {
   me: { name: string; handle: string; accent: string };
+  /**
+   * Abrir un chat con el autor de un anuncio.
+   *
+   * Antes «Unirme» solo sumaba tu nombre a la lista del anuncio, y el autor no
+   * veía a nadie: se quedaba en «1/5» sin saber quién. Un anuncio de buscar
+   * grupo existe para ponerse en contacto, así que ahora abre la conversación.
+   */
+  onContactAuthor?: (authorId: string, authorName: string) => void;
 }
 
 /** Vista de búsqueda de grupo: el motivo por el que alguien abre la app. */
-export function LfgView({ me }: LfgViewProps) {
+export function LfgView({ me, onContactAuthor }: LfgViewProps) {
   const social = useSocialState();
   const [filters, setFilters] = useState<LfgFilters>({
     game: 'all',
@@ -158,7 +166,7 @@ export function LfgView({ me }: LfgViewProps) {
           ) : (
             <ul className="space-y-2.5">
               {posts.map((post) => (
-                <LfgCard key={post.id} post={post} me={me} />
+                <LfgCard key={post.id} post={post} me={me} onContactAuthor={onContactAuthor} />
               ))}
             </ul>
           )}
@@ -202,7 +210,15 @@ function FilterChip({
 
 /* -------------------------------------------------------------------------- */
 
-function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: string; accent: string } }) {
+function LfgCard({
+  post,
+  me,
+  onContactAuthor,
+}: {
+  post: LfgPost;
+  me: { name: string; handle: string; accent: string };
+  onContactAuthor?: (authorId: string, authorName: string) => void;
+}) {
   const game = gameInfo(post.game);
   const isMember = post.members.some((m) => m.userId === OWN_USER_ID);
   const slotsLeft = Math.max(0, post.slots - post.filled);
@@ -299,7 +315,12 @@ function LfgCard({ post, me }: { post: LfgPost; me: { name: string; handle: stri
               ) : (
                 <button
                   type="button"
-                  onClick={() => socialActions.joinPost(post.id, me)}
+                  onClick={() => {
+                    socialActions.joinPost(post.id, me);
+                    // Y avisar al autor: sin esto se quedaba en «1/5» sin saber
+                    // quién había entrado.
+                    onContactAuthor?.(post.authorId, post.authorName);
+                  }}
                   disabled={post.status !== 'open'}
                   className="px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 >

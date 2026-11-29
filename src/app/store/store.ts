@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, Message, Profile, Reaction, Server, ThemeId, User } from '../types';
+import type { AppState, Friendship, Message, Profile, Reaction, Server, ThemeId, User } from '../types';
 import { createInitialState, OWN_USER_ID, STATE_VERSION, STORAGE_KEY } from './seed';
 import type { RemoteMessage } from '../lib/backend';
 import { pushMessage } from '../lib/sync';
@@ -11,6 +11,7 @@ import {
   editRemoteMessage,
   fetchMessages,
   renameChannelRemote,
+  renameSpace,
   toggleRemoteReaction,
 } from '../lib/backend';
 import { isBackendConfigured } from '../lib/supabaseClient';
@@ -321,6 +322,16 @@ export function mergeRemote(input: {
   messages?: Record<string, RemoteMessage[]>;
   /** Perfiles de los compañeros, ya con la foto firmada. */
   peers?: Record<string, Partial<Pick<User, 'name' | 'handle' | 'image' | 'accent'>>>;
+  /** Amigos y solicitudes, tal como los da la base. */
+  friends?: {
+    id: string;
+    name: string;
+    handle: string;
+    image: string | null;
+    accent: string | null;
+    status: 'pending' | 'accepted';
+    outgoing: boolean;
+  }[];
 }): void {
   setState((s) => {
     const next = { ...s };
@@ -422,6 +433,42 @@ export function mergeRemote(input: {
         }));
       }
       next.messages = merged;
+    }
+
+    /*
+     * Amigos.
+     *
+     * Aquí **no** se aplica la regla de «lista vacía = lista vacía» como en los
+     * servidores: quitar al último amigo tiene que dejar la lista vacía, no
+     * conservar el último que había. Solo se ignora si el campo no viene.
+     */
+    if (input.friends) {
+      const rows = input.friends;
+      const users: Record<string, User> = { ...next.users };
+      for (const row of rows) {
+        if (row.id === OWN_USER_ID) continue;
+        const prev = users[row.id];
+        users[row.id] = {
+          id: row.id,
+          name: row.name || row.handle || 'Jugador',
+          handle: row.handle,
+          initials: (row.name || row.handle || 'JG').slice(0, 2).toUpperCase(),
+          status: prev?.status ?? 'offline',
+          accent: row.accent ?? prev?.accent ?? '#7C3AED',
+          image: row.image ?? prev?.image ?? null,
+        };
+      }
+      const toFriendship = (row: (typeof rows)[number]): Friendship => ({
+        id: row.id,
+        name: users[row.id]?.name ?? row.name,
+        handle: row.handle,
+        image: row.image,
+        accent: row.accent ?? '#7C3AED',
+      });
+      next.users = users;
+      next.friends = rows.filter((r) => r.status === 'accepted').map(toFriendship);
+      next.friendRequests = rows.filter((r) => r.status === 'pending' && !r.outgoing).map(toFriendship);
+      next.friendOutgoing = rows.filter((r) => r.status === 'pending' && r.outgoing).map(toFriendship);
     }
 
     return next;
@@ -826,6 +873,57 @@ export const actions = {
    * vez como siempre, porque en la base no se escribía nada. Ahora se guarda, y
    * si la base lo rechaza se deshace el cambio en vez de mentir.
    */
+  /**
+   * Cambia el nombre de un servidor.
+   *
+   * Optimista y con reversión, igual que el renombrado de canales: si la base
+   * rechaza el cambio (porque no eres el dueño), el nombre vuelve en vez de
+   * quedarse en pantalla como si se hubiera guardado.
+   */
+  async renameServer(serverId: string, name: string): Promise<boolean> {
+    const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (clean.length < 2) return false;
+
+    const server = getState().servers.find((srv) => srv.id === serverId);
+    if (!server) return false;
+    const before = server.name;
+    if (before === clean) return true;
+    /*
+     * Quien administra: dueño o admin, igual que `nx_can_manage` en la base.
+     * Solo se exige con sesión abierta: en modo local el espacio es del
+     * navegador y no hay rol que consultar (antes rechazaba el cambio para
+     * siempre porque el caché de roles está vacío sin sesión).
+     */
+    if (server.isRemote && hasBackendSession() && !canManageSpace(getMyRoleForSpace(serverId))) {
+      return false;
+    }
+
+    setState((s) => ({
+      ...s,
+      servers: s.servers.map((srv) => (srv.id === serverId ? { ...srv, name: clean } : srv)),
+    }));
+
+    if (!server.isRemote || !hasBackendSession()) return true;
+
+    const result = await renameSpace(serverId, clean);
+    if (!result.ok) {
+      setState((s) => ({
+        ...s,
+        servers: s.servers.map((srv) => (srv.id === serverId ? { ...srv, name: before } : srv)),
+      }));
+      return false;
+    }
+
+    // El servidor puede normalizar el nombre (espacios, longitud): se usa el suyo.
+    if (result.data !== clean) {
+      setState((s) => ({
+        ...s,
+        servers: s.servers.map((srv) => (srv.id === serverId ? { ...srv, name: result.data } : srv)),
+      }));
+    }
+    return true;
+  },
+
   renameChannel(serverId: string, channelId: string, name: string): boolean {
     const clean = name
       .trim()
@@ -1210,6 +1308,56 @@ export const actions = {
     return older.length;
   },
 
+  /* ----------------------------- amigos -------------------------------- */
+
+  /**
+   * Sustituye la lista de amigos y solicitudes con lo que dice la base.
+   *
+   * También da de alta a esas personas en `users`, que es de donde tiran los
+   * avatares, la lista de miembros y los mensajes directos: sin eso, un amigo
+   * aparecía en «Amigos» pero su conversación decía «desconocido».
+   */
+  /**
+   * Abre (o crea en memoria) el canal de mensajes directos con una persona.
+   *
+   * El id se deriva de los dos uuids **ordenados**, así que las dos personas
+   * calculan el mismo sin crear nada en la base: no hay tabla de
+   * conversaciones ni dos filas que se puedan desincronizar. Devuelve el id.
+   *
+   * El formato es `dm:<uuid>:<uuid>`. Con guiones en vez de dos puntos no vale:
+   * un uuid ya lleva guiones, así que `dm-a-b` se parte por la mitad y la base
+   * no puede saber quién participa (comprobado: la política dejaba fuera al
+   * propio destinatario).
+   */
+  openDmWith(friend: Friendship): string {
+    const mine = getRemoteUserId() ?? OWN_USER_ID;
+    const [a, b] = [mine, friend.id].sort();
+    const dmId = `dm:${a}:${b}`;
+
+    setState((s) => {
+      if (s.dms.some((d) => d.id === dmId)) return s;
+      const users: Record<string, User> = { ...s.users };
+      if (!users[friend.id]) {
+        users[friend.id] = {
+          id: friend.id,
+          name: friend.name || friend.handle || 'Jugador',
+          handle: friend.handle,
+          initials: (friend.name || friend.handle || 'JG').slice(0, 2).toUpperCase(),
+          status: 'offline',
+          accent: friend.accent,
+          image: friend.image,
+        };
+      }
+      return {
+        ...s,
+        users,
+        dms: [...s.dms, { id: dmId, userId: friend.id, unread: false, remote: true }],
+      };
+    });
+
+    return dmId;
+  },
+
   markRead(conversationId: string) {
     setState((s) => {
       const msgs = s.messages[conversationId] ?? [];
@@ -1235,10 +1383,27 @@ export const actions = {
    * lo usa en producción, que es justo lo que antes estaba mal: el estado
    * sembrado era el estado real de todo el mundo.
    */
+  /**
+   * Vuelve al estado inicial.
+   *
+   * No toca la sesión: `resetAll` es «vaciar el estado guardado», y quien
+   * decide si hay sesión es `setBackendSession` (lo hace la app al descubrir la
+   * cuenta y `signOut` al cerrarla). Apagarla aquí rompía el orden real de la
+   * app, que enciende la sesión y después sincroniza.
+   */
   resetAll(options: { demo?: boolean } = {}) {
     state = createInitialState(options);
+    clearAllTyping();
     persist();
     emit();
+  },
+
+  /** Cerrar sesión: suelta sesión, identidad y roles cacheados. */
+  signOut() {
+    backendSession = false;
+    currentRemoteUserId = null;
+    myRoleCache.clear();
+    clearAllTyping();
   },
 };
 

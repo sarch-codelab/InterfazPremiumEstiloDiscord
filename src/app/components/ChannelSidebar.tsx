@@ -273,7 +273,7 @@ export function ChannelSidebar({
   return (
     <div className="w-full h-full bg-(--app-bg-2) flex flex-col border-r border-white/5">
       {/* Cabecera del servidor */}
-      <div className="h-12 px-3 flex items-center justify-between border-b border-white/10 bg-(--app-bg-2)/90">
+      <div className="h-[calc(3rem+var(--safe-top,0px))] pt-[var(--safe-top,0px)] px-3 flex items-center justify-between border-b border-white/10 bg-(--app-bg-2)/90">
         {/*
           El nombre era un texto con un chevron que no desplegaba nada: parecía
           un menú y no lo era. Ahora abre la gestión de miembros y roles, que es

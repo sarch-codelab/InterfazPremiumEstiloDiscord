@@ -308,6 +308,21 @@ export async function reloadSpaces(): Promise<boolean> {
  * falló. Quien llama decide qué hacer con el pendiente; lo que no se hace es
  * marcarlo como enviado sin haberlo enviado.
  */
+/**
+ * Trae los mensajes de una conversación concreta y los deja en el store.
+ *
+ * Los mensajes directos no se cargaban nunca desde la base: `sync` recorre los
+ * canales de los espacios y un DM no pertenece a ninguno, así que al recargar
+ * la conversación salía vacía aunque los mensajes estuvieran guardados.
+ */
+export async function loadConversationMessages(conversationId: string): Promise<number> {
+  if (!isBackendConfigured() || !hasBackendSession()) return 0;
+  const result = await fetchMessages(conversationId, 50);
+  if (!result.ok || result.data.length === 0) return 0;
+  mergeRemote({ messages: { [conversationId]: result.data } });
+  return result.data.length;
+}
+
 export async function pushMessage(input: {
   conversationId: string;
   content: string;
@@ -318,14 +333,27 @@ export async function pushMessage(input: {
   const session = await currentSession();
   if (!session) return null;
 
-  const space = primarySpace(getState().servers);
+  /*
+   * ¿Es un mensaje directo o de canal?
+   *
+   * Se distinguían mal: todo se guardaba con el `space_id` del primer espacio,
+   * incluidos los DM. Eso metía una conversación privada dentro de un espacio,
+   * y con las políticas de lectura actuales el otro participante **no podía
+   * leerla**: para él era un mensaje de un espacio al que no pertenece. Ahora
+   * los DM se guardan sin espacio (`space_id = null`), que es la rama de las
+   * políticas que deja leer a los dos participantes por `conversation_id`.
+   */
+  const state = getState();
+  const isDm = state.dms.some((dm) => dm.id === input.conversationId);
+
+  const space = primarySpace(state.servers);
   const result = await sendRemoteMessage({
     conversationId: input.conversationId,
     authorId: session.id,
     authorName: input.authorName,
     content: input.content,
     clientId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    spaceId: space?.isRemote ? space.id : null,
+    spaceId: isDm ? null : (space?.isRemote ? space.id : null),
   });
 
   if (!result.ok) {

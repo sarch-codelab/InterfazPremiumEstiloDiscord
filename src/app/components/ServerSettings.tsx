@@ -49,6 +49,9 @@ export function ServerSettings({
   initialTab = 'resumen',
 }: ServerSettingsProps) {
   const [tab, setTab] = useState<Tab>('resumen');
+  const [name, setName] = useState(server.name);
+  const [savingName, setSavingName] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
   const [description, setDescription] = useState(server.description ?? '');
   const [savingDescription, setSavingDescription] = useState(false);
   const [descriptionSaved, setDescriptionSaved] = useState(false);
@@ -66,13 +69,15 @@ export function ServerSettings({
   // Al abrir, se recargan los datos del espacio abierto (no los del anterior).
   useEffect(() => {
     if (!open) return;
+    setName(server.name);
     setDescription(server.description ?? '');
     setError(null);
+    setNameSaved(false);
     setDescriptionSaved(false);
     setLastInvite(null);
     setInvites(null);
     setTab(initialTab);
-  }, [open, server.id, server.description, initialTab]);
+  }, [open, server.id, server.name, server.description, initialTab]);
 
   useEffect(() => {
     if (!open || tab !== 'invitaciones' || !remote || invites !== null) return;
@@ -92,6 +97,35 @@ export function ServerSettings({
       }
     });
   }, [open, tab, remote, server.id, invites]);
+
+  /**
+   * Guarda el nombre del servidor.
+   *
+   * Solo aparece para quien puede administrar. La base es la que decide
+   * (`nx_spaces_write` exige ser dueño), así que si falla se revierte y se
+   * explica: un cambio que se ve en pantalla pero no se guardó es peor que uno
+   * que falla a la vista.
+   */
+  const saveName = async () => {
+    setError(null);
+    setSavingName(true);
+    try {
+      const okName = await actions.renameServer(server.id, name);
+      if (!okName) {
+        setName(server.name);
+        setError(
+          remote
+            ? 'No se pudo cambiar el nombre: solo el dueño y los administradores pueden.'
+            : 'El nombre necesita al menos 2 letras.',
+        );
+        return;
+      }
+      setNameSaved(true);
+      window.setTimeout(() => setNameSaved(false), 2000);
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const inviteUrl = (code: string) =>
     `${window.location.origin}${window.location.pathname}#/join/${code}`;
@@ -204,6 +238,51 @@ export function ServerSettings({
                 {remote ? '' : ' · espacio local'}
               </p>
             </div>
+          </div>
+
+          {/* Nombre del servidor. No había forma de cambiarlo en ningún sitio. */}
+          <div>
+            <label className="block" htmlFor="server-name">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-(--app-text)/55 mb-1.5">
+                Nombre del servidor
+              </span>
+              <div className="flex gap-2">
+                <input
+                  id="server-name"
+                  type="text"
+                  value={name}
+                  maxLength={40}
+                  disabled={!editable || savingName}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void saveName();
+                    }
+                  }}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-(--app-bg-1) border border-white/10 text-sm text-(--app-text) focus:outline-none focus:border-[#7C3AED]/60 disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveName()}
+                  disabled={!editable || savingName || name.trim() === server.name || name.trim().length < 2}
+                  aria-label="Guardar el nombre del servidor"
+                  className="px-3 py-2 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-1.5"
+                >
+                  {savingName ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />
+                  ) : nameSaved ? (
+                    <Check className="w-3.5 h-3.5" aria-hidden />
+                  ) : null}
+                  {nameSaved ? 'Guardado' : 'Guardar'}
+                </button>
+              </div>
+            </label>
+            {!editable && (
+              <p className="mt-1.5 text-[11px] text-(--app-text)/45">
+                Solo el dueño y los administradores pueden cambiar el nombre.
+              </p>
+            )}
           </div>
 
           <label className="block">

@@ -77,6 +77,14 @@ export interface DmConversation {
   /** ID del otro usuario. */
   userId: string;
   unread: boolean;
+  /**
+   * La conversación existe en la base y por tanto se puede sincronizar.
+   *
+   * Las sembradas de la demo (`dm-alex`, `dm-sara`…) son de mentira: no tienen
+   * mensajes en el servidor ni un interlocutor real. Marcarlas evita intentar
+   * sincronizar un id que la base rechazaría.
+   */
+  remote?: boolean;
 }
 
 export interface Profile {
@@ -98,4 +106,32 @@ export interface AppState {
   /** Última lectura por conversación (timestamp). */
   readAt: Record<string, number>;
   activeServerId: string;
+  /**
+   * Amigos y solicitudes, tal como los devuelve la base.
+   *
+   * Va en el estado y no en un almacén aparte porque la lista de amigos se
+   * pinta en la barra lateral junto a las conversaciones y comparte los
+   * perfiles de `users`: tenerlo fuera obligaba a cruzar dos fuentes en cada
+   * render.
+   */
+  friends: Friendship[];
+  /** Solicitudes que te han mandado y aún no aceptaste. */
+  friendRequests: Friendship[];
+  /** Solicitudes que mandaste tú y aún no aceptaron. */
+  friendOutgoing: Friendship[];
+}
+
+/**
+ * Una persona con la que tienes (o quieres tener) amistad.
+ *
+ * `id` es el uuid de su cuenta; `dmId` es el canal de mensajes directos, que se
+ * deriva de los dos uuids ordenados para que las dos personas caigan en el
+ * mismo sin tener que crear nada en la base.
+ */
+export interface Friendship {
+  id: string;
+  name: string;
+  handle: string;
+  image: string | null;
+  accent: string;
 }
