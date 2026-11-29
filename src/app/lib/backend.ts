@@ -1116,6 +1116,166 @@ export async function searchMessages(input: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Amigos                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export type FriendshipStatus = 'pending' | 'accepted';
+
+export interface RemotePerson {
+  id: string;
+  displayName: string;
+  handle: string;
+  avatarUrl: string | null;
+  accent: string | null;
+}
+
+export interface RemoteFriendship extends RemotePerson {
+  status: FriendshipStatus;
+  /** `true` si la solicitud la mandaste tú y aún no la aceptaron. */
+  outgoing: boolean;
+}
+
+function mapPerson(row: {
+  id: string;
+  display_name: string | null;
+  handle: string | null;
+  avatar_url: string | null;
+  accent: string | null;
+}): RemotePerson {
+  return {
+    id: row.id,
+    displayName: row.display_name ?? '',
+    handle: row.handle ?? '',
+    avatarUrl: row.avatar_url,
+    accent: row.accent,
+  };
+}
+
+/**
+ * Busca personas por nombre o @handle.
+ *
+ * Va por la función `nx_search_people` y no leyendo `nx_profiles`: la tabla
+ * está cerrada a propósito (con RLS, solo te ves a ti) para que nadie pueda
+ * descargarse el directorio de usuarios. La función devuelve como mucho 10 y
+ * exige 2 letras, así que no sirve para recolectar cuentas a ciegas.
+ */
+/** Tu uuid de sesión, o null. Evita repetir el `await currentSession()`. */
+async function currentUserId(): Promise<string | null> {
+  const session = await currentSession();
+  return session?.id ?? null;
+}
+
+export async function searchPeople(term: string): Promise<BackendResult<RemotePerson[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  if (term.trim().length < 2) return ok([]);
+
+  const { data, error } = await client.rpc('nx_search_people', { p_term: term.trim() });
+  if (error) return fail(messageOf(error));
+  return ok(((data ?? []) as Parameters<typeof mapPerson>[0][]).map(mapPerson));
+}
+
+/** Mis amistades: aceptadas y solicitudes en las dos direcciones. */
+export async function fetchFriends(): Promise<BackendResult<RemoteFriendship[]>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const [list, mine] = await Promise.all([
+    client.rpc('nx_my_friends'),
+    client
+      .from('nx_friendships')
+      .select('requester_id, addressee_id, status')
+      .eq('status', 'pending'),
+  ]);
+
+  if (list.error) return fail(messageOf(list.error));
+  if (mine.error) return fail(messageOf(mine.error));
+
+  // `nx_my_friends` no dice quién pidió: sin eso no se puede distinguir «me
+  // pidió» de «le pedí», y la interfaz necesita las dos cosas. `getSession()`
+  // del cliente es sincrónico y ya tiene la sesión en memoria.
+  const remoteId = client.auth.getSession ? ((await client.auth.getSession()).data.session?.user.id ?? null) : null;
+  const pending = (mine.data ?? []) as { requester_id: string; addressee_id: string }[];
+
+  type FriendRow = Parameters<typeof mapPerson>[0] & { status: string };
+  const rows = ((list.data ?? []) as FriendRow[]).map((row) => {
+    const friend = mapPerson(row);
+    return {
+      ...friend,
+      status: row.status as FriendshipStatus,
+      outgoing: pending.some((p) => p.requester_id === remoteId && p.addressee_id === friend.id),
+    };
+  });
+
+  return ok(rows);
+}
+
+/**
+ * Manda una solicitud de amistad.
+ *
+ * Si la otra persona ya te había pedido a ti, insertar fallaría por la clave
+ * primaria (la solicitud existe, con los papeles al revés), así que se intenta
+ * aceptar su solicitud: pedir y aceptar a la vez no puede quedar bloqueado.
+ */
+export async function sendFriendRequest(userId: string): Promise<BackendResult<'sent' | 'accepted'>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const me = await currentUserId();
+  if (!me) return fail('Sin sesión');
+  if (me === userId) return fail('No puedes añadirte a ti mismo');
+
+  const { error } = await client
+    .from('nx_friendships')
+    .insert({ requester_id: me, addressee_id: userId, status: 'pending' });
+
+  if (!error) return ok('sent');
+
+  // 23505 = ya existe esa fila. Si existe, puede que te la hayan mandado.
+  if (error.code === '23505') {
+    const accepted = await acceptFriendRequest(userId);
+    if (accepted.ok) return ok('accepted');
+    return fail('Ya os habéis escrito una solicitud');
+  }
+  return fail(messageOf(error));
+}
+
+/** Acepta la solicitud que esa persona te mandó. */
+export async function acceptFriendRequest(userId: string): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const me = await currentUserId();
+  if (!me) return fail('Sin sesión');
+
+  const { data, error } = await client
+    .from('nx_friendships')
+    .update({ status: 'accepted', accepted_at: new Date().toISOString() })
+    .eq('requester_id', userId)
+    .eq('addressee_id', me)
+    .eq('status', 'pending')
+    .select('addressee_id');
+
+  if (error) return fail(messageOf(error));
+  if (!data || data.length === 0) return fail('Esa solicitud ya no existe');
+  return ok(undefined);
+}
+
+/** Quita una amistad o retira una solicitud. Vale en las dos direcciones. */
+export async function removeFriend(userId: string): Promise<BackendResult<void>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+  const me = await currentUserId();
+  if (!me) return fail('Sin sesión');
+
+  const { error } = await client
+    .from('nx_friendships')
+    .delete()
+    .or(
+      `and(requester_id.eq.${me},addressee_id.eq.${userId}),and(requester_id.eq.${userId},addressee_id.eq.${me})`,
+    );
+  return error ? fail(messageOf(error)) : ok(undefined);
+}
+
+/* -------------------------------------------------------------------------- */
 /* Escribiendo…                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -1328,6 +1488,33 @@ export async function updateSpaceDescription(
   return error ? fail(messageOf(error)) : ok(undefined);
 }
 
+/**
+ * Cambia el nombre de un espacio.
+ *
+ * No existía: se podía cambiar el nombre de un canal y la descripción del
+ * espacio, pero el del servidor no. La política `nx_spaces_write` lo permite a
+ * quien administra (`nx_can_manage`: dueño o admin), así que a un miembro
+ * normal le devuelve cero filas **sin error** — hay que comprobarlo y decir la
+ * verdad en vez de fingir que se guardó.
+ */
+export async function renameSpace(spaceId: string, name: string): Promise<BackendResult<string>> {
+  const client = await getClient();
+  if (!client) return fail('Modo local');
+
+  const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (clean.length < 2) return fail('El nombre necesita al menos 2 letras');
+
+  const { data, error } = await client
+    .from('nx_spaces')
+    .update({ name: clean })
+    .eq('id', spaceId)
+    .select('name');
+
+  if (error) return fail(messageOf(error));
+  if (!data || data.length === 0) return fail('Solo el dueño y los administradores pueden cambiar el nombre');
+  return ok((data[0] as { name: string }).name);
+}
+
 /** Historial paginado, del más nuevo al más viejo. */
 export async function fetchMessages(
   conversationId: string,
@@ -1346,7 +1533,9 @@ export async function fetchMessages(
     .order('created_at', { ascending: false })
     .limit(limit);
 
-  if (before) query = query.lt('created_at', new Date(before).toISOString());
+  // `before` es un timestamp en ms. Se resta 1 ms para no volver a traer el
+  // propio mensaje de referencia cuando varios comparten milisegundo.
+  if (before) query = query.lt('created_at', new Date(before - 1).toISOString());
 
   const { data, error } = await query;
   if (error) return fail(messageOf(error));

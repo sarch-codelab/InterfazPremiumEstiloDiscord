@@ -1293,3 +1293,203 @@ create policy nx_members_admin_no_owner on public.nx_members
   as restrictive
   for update
   with check (role in ('admin', 'member'));
+
+-- ===========================================================================
+-- 12. AMIGOS Y MENSAJES DIRECTOS
+-- ===========================================================================
+--
+-- Amistades: una fila por pareja, con los papeles (quién pidió y quién
+-- recibió). No se duplica la relación en las dos direcciones: eso permitiría
+-- que A y B tuvieran estados distintos de la misma amistad.
+create table if not exists public.nx_friendships (
+  requester_id uuid not null references auth.users(id) on delete cascade,
+  addressee_id uuid not null references auth.users(id) on delete cascade,
+  status       text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at   timestamptz not null default now(),
+  accepted_at  timestamptz,
+  primary key (requester_id, addressee_id),
+  constraint nx_friendships_no_self check (requester_id <> addressee_id)
+);
+
+create index if not exists nx_friendships_addressee_idx
+  on public.nx_friendships (addressee_id, status);
+
+alter table public.nx_friendships enable row level security;
+
+-- Solo las dos partes ven la fila.
+drop policy if exists nx_friendships_read on public.nx_friendships;
+create policy nx_friendships_read on public.nx_friendships
+  for select to authenticated
+  using (requester_id = auth.uid() or addressee_id = auth.uid());
+
+-- Pedir amistad: siempre a nombre propio y siempre como «pendiente». Así nadie
+-- puede crear una amistad ya aceptada a nombre de otro.
+drop policy if exists nx_friendships_insert on public.nx_friendships;
+create policy nx_friendships_insert on public.nx_friendships
+  for insert to authenticated
+  with check (requester_id = auth.uid() and status = 'pending');
+
+-- Aceptar: solo quien la recibió, y solo puede pasar de pendiente a aceptada.
+drop policy if exists nx_friendships_accept on public.nx_friendships;
+create policy nx_friendships_accept on public.nx_friendships
+  for update to authenticated
+  using (addressee_id = auth.uid() and status = 'pending')
+  with check (addressee_id = auth.uid() and status = 'accepted');
+
+-- Quitar: cualquiera de las dos partes (borrar un amigo o retirar la solicitud).
+drop policy if exists nx_friendships_delete on public.nx_friendships;
+create policy nx_friendships_delete on public.nx_friendships
+  for delete to authenticated
+  using (requester_id = auth.uid() or addressee_id = auth.uid());
+
+/**
+ * ¿Los dos son amigos aceptados? Para las políticas de mensajes directos.
+ */
+create or replace function public.nx_are_friends(p_a uuid, p_b uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.nx_friendships f
+    where f.status = 'accepted'
+      and ((f.requester_id = p_a and f.addressee_id = p_b)
+        or (f.requester_id = p_b and f.addressee_id = p_a))
+  );
+$$;
+revoke all on function public.nx_are_friends(uuid, uuid) from public;
+grant execute on function public.nx_are_friends(uuid, uuid) to authenticated;
+
+/**
+ * ¿Ese usuario participa en esa conversación directa?
+ *
+ * El id de un DM es `dm:<uuid>:<uuid>`, con los dos uuids ordenados, para que
+ * las dos personas calculen el mismo sin tabla de conversaciones. Se usa «:» y
+ * no «-» porque un uuid ya lleva guiones: con «-» el id se parte por la mitad y
+ * nadie coincide (comprobado en la base, dejaba fuera al destinatario).
+ *
+ * `immutable` y con defensa contra ids raros: una política de mensajes se
+ * evalúa en cada consulta, y ahí un error de formato no puede tumbar la
+ * consulta entera.
+ */
+create or replace function public.nx_is_dm_participant(p_conversation text, p_user uuid)
+returns boolean
+language sql
+immutable
+as $$
+  select p_user is not null
+    and p_conversation is not null
+    and p_conversation ~ '^dm:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and p_user::text = any(string_to_array(substring(p_conversation from 4), ':'));
+$$;
+revoke all on function public.nx_is_dm_participant(text, uuid) from public;
+grant execute on function public.nx_is_dm_participant(text, uuid) to authenticated;
+
+/*
+ * Mensajes: la lectura y la escritura de un DM exigen ser participante.
+ *
+ * Antes era `space_id is null`, es decir, **cualquier cuenta con sesión leía
+ * los mensajes directos de todo el mundo**. Se comprobó en la base: un tercero
+ * veía la conversación entera. Con amigos de verdad eso no se puede dejar así.
+ */
+drop policy if exists nx_messages_read on public.nx_messages;
+create policy nx_messages_read on public.nx_messages
+  for select to authenticated
+  using (
+    (
+      space_id is not null
+      and (
+        public.nx_is_space_member(space_id, auth.uid())
+        or exists (select 1 from public.nx_spaces s where s.id = space_id and s.owner_id = auth.uid())
+      )
+    )
+    or (space_id is null and public.nx_is_dm_participant(conversation_id, auth.uid()))
+  );
+
+drop policy if exists nx_messages_insert on public.nx_messages;
+create policy nx_messages_insert on public.nx_messages
+  for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and (
+      (
+        space_id is not null
+        and (
+          public.nx_is_space_member(space_id, auth.uid())
+          or exists (select 1 from public.nx_spaces s where s.id = space_id and s.owner_id = auth.uid())
+        )
+      )
+      or (space_id is null and public.nx_is_dm_participant(conversation_id, auth.uid()))
+    )
+  );
+
+/**
+ * Buscar personas por nombre o @usuario.
+ *
+ * `nx_profiles` está cerrada a propósito (solo te ves a ti): abrirla para poder
+ * buscar habría dejado el directorio entero al descubierto. Esta función
+ * devuelve como mucho 10 y exige 2 letras, así que no sirve para recolectar
+ * cuentas a ciegas.
+ */
+create or replace function public.nx_search_people(p_term text)
+returns table (id uuid, display_name text, handle text, avatar_url text, accent text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select p.id, p.display_name, p.handle, p.avatar_url, p.accent
+  from public.nx_profiles p
+  where p.id <> auth.uid()
+    and length(btrim(coalesce(p_term, ''))) >= 2
+    and (p.handle ilike '%' || btrim(p_term) || '%' or p.display_name ilike '%' || btrim(p_term) || '%')
+  order by case when p.handle ilike btrim(p_term) || '%' then 0 else 1 end, p.display_name
+  limit 10;
+$$;
+revoke all on function public.nx_search_people(text) from public;
+grant execute on function public.nx_search_people(text) to authenticated;
+
+/** Mi lista: amigos aceptados y solicitudes en las dos direcciones. */
+create or replace function public.nx_my_friends()
+returns table (id uuid, display_name text, handle text, avatar_url text, accent text, status text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select p.id, p.display_name, p.handle, p.avatar_url, p.accent, f.status
+  from public.nx_friendships f
+  join public.nx_profiles p
+    on p.id = case when f.requester_id = auth.uid() then f.addressee_id else f.requester_id end
+  where f.requester_id = auth.uid() or f.addressee_id = auth.uid();
+$$;
+revoke all on function public.nx_my_friends() from public;
+grant execute on function public.nx_my_friends() to authenticated;
+
+/*
+ * El dueño de un espacio no se puede reasignar.
+ *
+ * `nx_spaces_write` deja editar a quien administra, y sin esto un admin podía
+ * ponerse `owner_id` a sí mismo —o quitárselo al dueño— con un UPDATE. Se
+ * comprobó: la base lo permitía. Ahora el disparador lo rechaza con 42501.
+ */
+create or replace function public.nx_spaces_guard_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.owner_id is distinct from old.owner_id then
+    raise exception 'El dueño de un espacio no se puede cambiar' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke all on function public.nx_spaces_guard_owner() from public;
+drop trigger if exists nx_spaces_guard_owner on public.nx_spaces;
+create trigger nx_spaces_guard_owner before update on public.nx_spaces
+  for each row execute function public.nx_spaces_guard_owner();
+
+alter publication supabase_realtime add table public.nx_friendships;

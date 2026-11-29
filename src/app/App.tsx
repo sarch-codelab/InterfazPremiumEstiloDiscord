@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Menu, Search, Settings as SettingsIcon, Users, X } from 'lucide-react';
 import {
   actions,
@@ -49,6 +50,8 @@ import { getSyncState, rememberAccount, subscribeSync } from './lib/sync';
 import { pullAll } from './lib/sync';
 import { leaveSpace } from './lib/backend';
 import { setVisibleConversation, startLiveMessages, stopLiveMessages } from './lib/liveMessages';
+import { refreshFriends, startFriendsSync, stopFriendsSync } from './lib/friends';
+import { loadConversationMessages } from './lib/sync';
 import { setPresenceStatus, startPresence, stopPresence } from './lib/presence';
 
 const SIDEBAR_MIN = 220;
@@ -111,6 +114,8 @@ export default function App() {
   const [serverMenuTab, setServerMenuTab] = useState<'resumen' | 'invitaciones'>('resumen');
   /** Qué dijo el servidor al no poder salir de un espacio. */
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  /** Aviso cuando una acción no puede completarse (por ejemplo, un autor de demo). */
+  const [notice, setNotice] = useState<string | null>(null);
   const [account, setAccount] = useState<RemoteUser | null>(null);
   // Hasta que no sabemos si hay sesión no se puede decidir qué mostrar: si no,
   // el usuario ve la app un instante y luego lo expulsa al login (o al revés).
@@ -259,13 +264,25 @@ export default function App() {
   useEffect(() => {
     if (!account) {
       stopLiveMessages();
+      stopFriendsSync();
       return;
     }
-    const ids = state.servers.flatMap((server) =>
-      server.channels.filter((c) => c.type === 'text').map((c) => c.id),
-    );
+    // Los canales de texto y también los mensajes directos abiertos: si no, la
+    // conversación con un amigo no recibía lo que el otro escribía hasta
+    // recargar.
+    const ids = [
+      ...state.servers.flatMap((server) =>
+        server.channels.filter((c) => c.type === 'text').map((c) => c.id),
+      ),
+      ...state.dms.map((dm) => dm.id),
+    ];
     void startLiveMessages(ids);
-  }, [account, state.servers]);
+
+    // Amigos: se leen al entrar y se escuchan los cambios (una solicitud que
+    // llega aparece sin recargar).
+    void refreshFriends();
+    void startFriendsSync();
+  }, [account, state.servers, state.dms]);
 
   /**
    * Tu rol en el espacio abierto.
@@ -463,6 +480,10 @@ export default function App() {
   const goDm = (conversationId: string) => {
     navigate({ name: 'dm', conversationId });
     setMobileSidebarOpen(false);
+    // Los mensajes de un DM no vienen con los del espacio: se piden al abrir.
+    if (conversationId.startsWith('dm:')) {
+      void loadConversationMessages(conversationId);
+    }
   };
 
   const isSection = route.name === 'section';
@@ -558,6 +579,30 @@ export default function App() {
       return (
         <LfgView
           me={{ name: state.profile.name, handle: state.profile.handle, accent: '#7C3AED' }}
+          onContactAuthor={(authorId, authorName) => {
+            /*
+             * Los anuncios de ejemplo (los que siembra la demo) tienen ids como
+             * «david» o «sara»: no son cuentas. Abrir un chat con ellos sería un
+             * callejón sin salida, así que se dice en vez de fingirlo.
+             */
+            const isAccount = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              authorId,
+            );
+            if (!isAccount) {
+              setNotice(
+                `«${authorName}» es un anuncio de ejemplo de la demo: no hay una cuenta detrás a la que escribir.`,
+              );
+              return;
+            }
+            const dmId = actions.openDmWith({
+              id: authorId,
+              name: authorName,
+              handle: '',
+              image: null,
+              accent: '#7C3AED',
+            });
+            goDm(dmId);
+          }}
         />
       );
     }
@@ -690,7 +735,18 @@ export default function App() {
   }
 
   return (
-    <div className="size-full flex flex-col bg-(--app-bg-1) font-['Inter',sans-serif] overflow-hidden text-(--app-text)">
+    /*
+     * `--safe-top` se calcula una vez aquí y la usan la barra lateral de
+     * canales y las cabeceras. En iOS, al añadir la web a la pantalla de
+     * inicio (`apple-mobile-web-app-status-bar-style: black-translucent`), el
+     * contenido empieza en la fila 0 de la pantalla, debajo del reloj y la
+     * isla. Antes no había ninguna reserva y la cabecera «Inicio» —y el título
+     * del canal— salían tapados.
+     */
+    <div
+      className="size-full flex flex-col bg-(--app-bg-1) font-['Inter',sans-serif] overflow-hidden text-(--app-text)"
+      style={{ '--safe-top': 'env(safe-area-inset-top, 0px)' } as CSSProperties}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:bg-[#7C3AED] focus:text-white focus:rounded-md"
@@ -729,6 +785,10 @@ export default function App() {
               selected={resolvedDm?.dm.id ?? null}
               onSelect={goDm}
               onBack={goHome}
+              friends={state.friends}
+              friendRequests={state.friendRequests}
+              friendOutgoing={state.friendOutgoing}
+              onOpenFriend={(friend) => goDm(actions.openDmWith(friend))}
             />
           </div>
         )}
@@ -891,6 +951,21 @@ export default function App() {
             />
           );
         })()}
+
+      {notice && (
+        <Modal open onClose={() => setNotice(null)} title="Un momento">
+          <p className="text-sm text-(--app-text)/75 leading-relaxed">{notice}</p>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="px-4 py-2 rounded-lg bg-[#7C3AED] text-white text-sm font-semibold hover:bg-[#6B2ED6]"
+            >
+              Entendido
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {leaveError && (
         <Modal open onClose={() => setLeaveError(null)} title="No se pudo salir">

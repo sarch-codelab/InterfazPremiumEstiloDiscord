@@ -130,7 +130,7 @@ export function ChannelView({
 
   return (
     <div className="flex-1 min-w-0 flex flex-col">
-      <header className="h-12 px-3 md:px-4 flex items-center justify-between border-b border-white/10 bg-(--app-bg-1)">
+      <header className="h-[calc(3rem+var(--safe-top,0px))] pt-[var(--safe-top,0px)] px-3 md:px-4 flex items-center justify-between border-b border-white/10 bg-(--app-bg-1)">
         <div className="flex items-center gap-2 min-w-0">
           <IconButton label="Volver a la lista de canales" onClick={onBack} size="sm" className="md:hidden">
             <ArrowLeft className="w-5 h-5" aria-hidden />

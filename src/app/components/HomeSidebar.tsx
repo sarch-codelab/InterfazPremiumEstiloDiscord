@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Plus, Search, X } from 'lucide-react';
-import type { DmConversation, User } from '../types';
+import { ArrowLeft, MessageSquare, Plus, Search, Users, X } from 'lucide-react';
+import type { DmConversation, Friendship, User } from '../types';
 import { Avatar } from './Avatar';
 import { IconButton } from './ui/IconButton';
 import { formatRelative } from '../lib/format';
+import { FriendsPanel } from './FriendsPanel';
 
 interface HomeSidebarProps {
   dms: DmConversation[];
@@ -13,6 +14,12 @@ interface HomeSidebarProps {
   selected: string | null;
   onSelect: (id: string) => void;
   onBack: () => void;
+  /** Amigos y solicitudes. */
+  friends?: Friendship[];
+  friendRequests?: Friendship[];
+  friendOutgoing?: Friendship[];
+  /** Abrir la conversación con un amigo (la crea si no existe). */
+  onOpenFriend?: (friend: Friendship) => void;
 }
 
 export function HomeSidebar({
@@ -23,8 +30,19 @@ export function HomeSidebar({
   selected,
   onSelect,
   onBack,
+  friends = [],
+  friendRequests = [],
+  friendOutgoing = [],
+  onOpenFriend,
 }: HomeSidebarProps) {
   const [query, setQuery] = useState('');
+  /**
+   * Conversaciones o amigos.
+   *
+   * Antes solo existían las conversaciones y el buscador prometía «iniciar
+   * conversación» sin poder hacerlo. Ahora la pestaña existe de verdad.
+   */
+  const [view, setView] = useState<'dms' | 'friends'>('dms');
 
   const sorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -41,13 +59,61 @@ export function HomeSidebar({
 
   return (
     <div className="w-full h-full bg-(--app-bg-2) flex flex-col border-r border-white/5">
-      <div className="h-12 px-3 flex items-center gap-2 border-b border-white/10 bg-(--app-bg-2)/90">
+      <div className="h-[calc(3rem+var(--safe-top,0px))] pt-[var(--safe-top,0px)] px-3 flex items-center gap-2 border-b border-white/10 bg-(--app-bg-2)/90">
         <IconButton label="Volver a los servidores" size="sm" onClick={onBack} className="md:hidden">
           <ArrowLeft className="w-5 h-5" aria-hidden />
         </IconButton>
-        <h1 className="font-semibold text-(--app-text) text-sm">Mensajes Directos</h1>
+        <h1 className="font-semibold text-(--app-text) text-sm">
+          {view === 'dms' ? 'Mensajes Directos' : 'Amigos'}
+        </h1>
       </div>
 
+      {/* Conversaciones | Amigos */}
+      <div className="px-2 pt-2 flex gap-1">
+        <button
+          type="button"
+          onClick={() => setView('dms')}
+          aria-current={view === 'dms' ? 'page' : undefined}
+          className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+            view === 'dms' ? 'bg-(--app-bg-3) text-(--app-text)' : 'text-(--app-text)/60 hover:text-(--app-text)'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" aria-hidden />
+          Chats
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('friends')}
+          aria-current={view === 'friends' ? 'page' : undefined}
+          className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold transition-colors relative ${
+            view === 'friends' ? 'bg-(--app-bg-3) text-(--app-text)' : 'text-(--app-text)/60 hover:text-(--app-text)'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" aria-hidden />
+          Amigos
+          {friendRequests.length > 0 && (
+            <span className="ml-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F04452] text-white text-[10px] font-bold flex items-center justify-center">
+              {friendRequests.length > 9 ? '9+' : friendRequests.length}
+              <span className="sr-only"> solicitudes</span>
+            </span>
+          )}
+        </button>
+      </div>
+
+      {view === 'friends' && onOpenFriend ? (
+        <div className="flex-1 min-h-0 pt-1">
+          <FriendsPanel
+            friends={friends}
+            requests={friendRequests}
+            outgoing={friendOutgoing}
+            onOpenDm={(friend) => {
+              setView('dms');
+              onOpenFriend(friend);
+            }}
+          />
+        </div>
+      ) : (
+        <>
       <div className="px-3 pt-3">
         <div className="relative">
           <label htmlFor="dm-search" className="sr-only">
@@ -145,6 +211,8 @@ export function HomeSidebar({
           </ul>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

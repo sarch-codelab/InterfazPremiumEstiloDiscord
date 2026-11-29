@@ -5,6 +5,7 @@ import { actions, useAppState } from '../store/store';
 import { Avatar } from './Avatar';
 import { MessageList } from './chat/MessageList';
 import { IconButton } from './ui/IconButton';
+import { addFriend } from '../lib/friends';
 
 interface DmViewProps {
   conversationId: string;
@@ -51,9 +52,24 @@ export function DmView({
   );
   const read = useCallback(() => actions.markDmRead(conversationId), [conversationId]);
 
+  /**
+   * ¿Ofrecer «Añadir amigo»?
+   *
+   * Solo en conversaciones reales (id `dm:…`) con una cuenta de esta sesión y
+   * que no esté ya en la lista ni con una solicitud en curso.
+   */
+  const me = useAppState();
+  const isRealDm = conversationId.startsWith('dm:');
+  const friendId = user.id;
+  const canAddFriend =
+    isRealDm &&
+    !me.friends.some((f) => f.id === friendId) &&
+    !me.friendRequests.some((f) => f.id === friendId) &&
+    !me.friendOutgoing.some((f) => f.id === friendId);
+
   return (
     <div className="flex-1 min-w-0 flex flex-col">
-      <header className="h-12 px-3 md:px-4 flex items-center justify-between border-b border-white/10 bg-(--app-bg-1)">
+      <header className="h-[calc(3rem+var(--safe-top,0px))] pt-[var(--safe-top,0px)] px-3 md:px-4 flex items-center justify-between border-b border-white/10 bg-(--app-bg-1)">
         <div className="flex items-center gap-2 min-w-0">
           <IconButton label="Volver a la lista de conversaciones" onClick={onBack} size="sm" className="md:hidden">
             <ArrowLeft className="w-5 h-5" aria-hidden />
@@ -65,6 +81,22 @@ export function DmView({
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {/*
+            Pedir amistad desde la propia conversación.
+            La base solo deja escribirte contigo si sois amigos (antes dejaba
+            leer los mensajes directos de todo el mundo, que era peor), así que
+            sin este botón una conversación abierta con alguien que no lo es
+            sería un cuadro de texto que falla al enviar.
+          */}
+          {canAddFriend && (
+            <button
+              type="button"
+              onClick={() => void addFriend(friendId)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-semibold hover:bg-[#6B2ED6] mr-1"
+            >
+              Añadir amigo
+            </button>
+          )}
           <IconButton label={`Llamar a ${user.name}`} title="Llamada de voz (requiere WebRTC)">
             <Phone className="w-5 h-5" aria-hidden />
           </IconButton>

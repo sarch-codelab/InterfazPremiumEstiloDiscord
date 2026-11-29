@@ -100,7 +100,14 @@ export function ServerSidebar({
       // 56px en móvil, 72 en escritorio: en un teléfono de 360 la barra se
       // comía el 20% del ancho útil y dejaba el contenido en una columna de
       // 230px. Todo lo de dentro encoge con `sm:`/`md:` donde toca.
-      className="w-14 sm:w-16 md:w-[72px] bg-(--app-bg-1) flex flex-col items-center py-2 sm:py-3 gap-1.5 sm:gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16"
+      /*
+       * `pt-[env(safe-area-inset-top)]`: en iOS, con la app añadida a la
+       * pantalla de inicio, la barra de estado se dibuja ENCIMA de la página.
+       * Sin este relleno, el logo y el primer icono quedaban debajo del reloj y
+       * de la isla. Es 0 en un navegador normal y en Android, así que no cambia
+       * nada fuera de ese caso.
+       */
+      className="w-14 sm:w-16 md:w-[72px] bg-(--app-bg-1) flex flex-col items-center gap-1.5 sm:gap-2 border-r border-white/5 h-full overflow-y-auto scrollbar-none md:pb-16 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:pb-3"
     >
       {/* Marca: símbolo reconocible sin el nombre */}
       <button

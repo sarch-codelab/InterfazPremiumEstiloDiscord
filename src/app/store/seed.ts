@@ -263,6 +263,9 @@ export function createInitialState(options: { demo?: boolean } = {}): AppState {
       messages: {},
       readAt: {},
       activeServerId: '',
+      friends: [],
+      friendRequests: [],
+      friendOutgoing: [],
     };
   }
 
@@ -277,6 +280,9 @@ export function createInitialState(options: { demo?: boolean } = {}): AppState {
     users: createUsers(),
     dms: createDms(),
     messages,
+    friends: [],
+    friendRequests: [],
+    friendOutgoing: [],
     readAt: {},
     activeServerId: 'srv-code',
   };
