@@ -292,8 +292,21 @@ export async function currentSession(): Promise<RemoteUser | null> {
   if (wasSignedOut()) return null;
   const client = await getClient();
   if (!client) return null;
-  const { data } = await client.auth.getSession();
-  return data.session?.user ? mapUser(data.session.user) : null;
+
+  /*
+   * Con límite de tiempo.
+   *
+   * `getSession` puede quedarse colgada si la red no responde (pierde la señal
+   * justo al abrir, portal cautivo, Supabase caído). Antes no había límite y la
+   * app se quedaba en la pantalla de carga para siempre, sin forma de saber si
+   * estaba cargando o rota. A los 6 s se sigue sin sesión: peor es un acceso de
+   * más que un logo eterno.
+   */
+  const session = await Promise.race([
+    client.auth.getSession().then((r) => r.data.session),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+  ]);
+  return session?.user ? mapUser(session.user) : null;
 }
 
 /** Escucha cambios de sesión (login, logout, refresh). Devuelve el cleanup. */

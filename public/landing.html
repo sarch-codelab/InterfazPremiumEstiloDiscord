@@ -545,6 +545,19 @@
         color: var(--violet-soft);
       }
 
+      /*
+       * Los iconos son SVG y no emojis: el emoji lo dibuja la fuente del
+       * sistema, así que cambiaba de forma y de color en cada móvil (y en
+       * Windows salía a color, rompiendo el trazo monocromo). El SVG hereda
+       * `currentColor`, se ve igual en todas partes y pesa menos que un glifo
+       * de color.
+       */
+      .card .ico svg,
+      .mock-rail span svg {
+        display: block;
+        flex-shrink: 0;
+      }
+
       .card.acid .ico {
         background: rgba(163, 245, 30, 0.13);
         color: var(--acid);
@@ -969,10 +982,10 @@
             <div class="mock-body">
               <div class="mock-rail">
                 <img src="brand/mark-192.png" alt="" />
-                <span class="on">⚔</span>
-                <span>◆</span>
-                <span>◎</span>
-                <span>▲</span>
+                <span class="on"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="M9.5 6.5 21 18v3h-3L6.5 9.5"/><path d="m11 5-6 6"/><path d="m4 2 2 2"/></svg></span>
+                <span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 12l9 9 9-9-9-9Z"/></svg></span>
+                <span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>
+                <span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 3 20h18L12 4Z"/></svg></span>
               </div>
               <div class="mock-panel">
                 <p class="mock-title">Buscar grupo · Valorant · LATAM</p>
@@ -1028,7 +1041,7 @@
 
           <div class="grid">
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">⚔</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="M9.5 6.5 21 18v3h-3L6.5 9.5"/><path d="m11 5-6 6"/><path d="m4 2 2 2"/></svg></div>
               <h3>Buscar grupo de verdad</h3>
               <p>
                 Filtra por juego, región, rango, rol y horario. Un anuncio que caduca solo en dos
@@ -1038,7 +1051,7 @@
             </article>
 
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">◆</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 12l9 9 9-9-9-9Z"/></svg></div>
               <h3>Torneos con bracket</h3>
               <p>
                 Inscribe equipos, registra el marcador y el ganador avanza solo. Eliminación
@@ -1048,7 +1061,7 @@
             </article>
 
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">◎</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></div>
               <h3>Perfil que dice cómo juegas</h3>
               <p>
                 Juego principal, rango, roles y horario. Eso es lo que el matchmaking necesita para
@@ -1058,7 +1071,7 @@
             </article>
 
             <article class="card acid reveal">
-              <div class="ico" aria-hidden="true">▲</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 3 20h18L12 4Z"/></svg></div>
               <h3>Voz que no te cuesta frames</h3>
               <p>
                 Audio entre navegadores, con supresión de ruido configurable. En competitivo se
@@ -1068,7 +1081,7 @@
             </article>
 
             <article class="card acid reveal">
-              <div class="ico" aria-hidden="true">◐</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18" fill="currentColor" stroke="none" opacity=".35"/></svg></div>
               <h3>Modo liviano automático</h3>
               <p>
                 Detecta tu equipo y apaga blur, animaciones y capas decorativas. Menos memoria,
@@ -1078,7 +1091,7 @@
             </article>
 
             <article class="card acid reveal">
-              <div class="ico" aria-hidden="true">⛨</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6l-8-3Z"/><path d="M12 8v6"/><path d="M9 11h6"/></svg></div>
               <h3>Seguridad desde el diseño</h3>
               <p>
                 Mensajes directos solo de amigos por defecto, aviso antes de abrir un enlace de
@@ -1155,32 +1168,32 @@
 
           <div class="grid">
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">✉</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg></div>
               <h3>Mensajes solo de amigos</h3>
               <p>Por defecto, nadie que no conozcas puede escribirte en privado. Se cambia, pero no es lo que viene puesto.</p>
             </article>
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">◈</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 12l9 9 9-9-9-9Z"/><path d="M12 8.5 8.5 12l3.5 3.5 3.5-3.5L12 8.5Z"/></svg></div>
               <h3>Modo menor</h3>
               <p>Un interruptor sube todas las protecciones a la vez: presencia oculta, imágenes de desconocidos difuminadas y contactos restringidos.</p>
             </article>
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">⚠</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4.5"/><path d="M12 17.4v.2"/></svg></div>
               <h3>Aviso de enlaces de estafa</h3>
               <p>El mensaje se analiza antes del clic. Los dominios ya reportados no se abren sin confirmación explícita.</p>
             </article>
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">⛨</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6l-8-3Z"/><path d="M12 8v6"/><path d="M9 11h6"/></svg></div>
               <h3>Reportes con estado</h3>
               <p>Cada reporte queda con fecha, motivo y seguimiento. No se pierde en un buzón vacío.</p>
             </article>
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">▣</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/></svg></div>
               <h3>Sin publicidad, nunca</h3>
               <p>Ni anuncios, ni nombres de marca en tus canales de voz. La monetización no puede pasar por interrumpir tu partida.</p>
             </article>
             <article class="card reveal">
-              <div class="ico" aria-hidden="true">◍</div>
+              <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10.5 8.5c1.6-1 3.5.2 3.5 2v3c0 1.8-1.9 3-3.5 2" stroke-width="1.6"/></svg></div>
               <h3>Datos que se quedan contigo</h3>
               <p>Las métricas se miden en tu dispositivo. Sin rastreo entre sitios.</p>
             </article>
