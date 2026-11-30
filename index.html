@@ -34,6 +34,91 @@
         color: #f2f0f5;
         font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
+      /*
+       * Pantalla de arranque estática.
+       *
+       * Mismos colores y proporciones que `LoadingScreen`, para que el relevo
+       * de React no se note. Sin animación si el sistema pide menos movimiento.
+       */
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #0a0a0b;
+        color: #f2f0f5;
+        font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+      }
+      .boot-mark {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 20px;
+      }
+      .boot-mark img {
+        position: relative;
+        display: block;
+        border-radius: 22px;
+      }
+      .boot-halo {
+        position: absolute;
+        width: 128px;
+        height: 128px;
+        border-radius: 999px;
+        background: #7c3aed;
+        filter: blur(40px);
+        opacity: 0.4;
+      }
+      .boot-word {
+        margin: 4px 0 0;
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+      }
+      .boot-tag {
+        margin: 12px 0 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: rgba(242, 240, 245, 0.45);
+      }
+      .boot-bar {
+        margin-top: 32px;
+        width: 160px;
+        height: 3px;
+        border-radius: 999px;
+        background: #1d1d22;
+        overflow: hidden;
+      }
+      .boot-bar span {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 999px;
+        background: #a3f51e;
+        animation: boot-slide 1.2s ease-in-out infinite;
+      }
+      @keyframes boot-slide {
+        0% { transform: translateX(-150%); }
+        100% { transform: translateX(350%); }
+      }
+      .sr-boot {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar span { animation: none; width: 100%; opacity: 0.6; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
@@ -48,7 +133,26 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <!--
+      Arranque pintado con el HTML, no con JavaScript.
+
+      Antes `#root` estaba vacío: entre el primer pintado y la hidratación se
+      veía un cuadro negro y luego aparecía la pantalla de carga, que es el
+      parpadeo que se notaba. Esto se ve en el primer frame y React lo
+      reemplaza al montar.
+    -->
+    <div id="root">
+      <div class="boot">
+        <div class="boot-mark" aria-hidden="true">
+          <span class="boot-halo"></span>
+          <img src="/brand/mark-192.png" alt="" width="88" height="88" />
+        </div>
+        <p class="boot-word">RYVAK</p>
+        <p class="boot-tag">Built for players.</p>
+        <div class="boot-bar" aria-hidden="true"><span></span></div>
+        <span class="sr-boot">Cargando RYVAK</span>
+      </div>
+    </div>
     <noscript>Esta interfaz necesita JavaScript activado para funcionar.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

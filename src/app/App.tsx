@@ -184,15 +184,27 @@ export default function App() {
     return () => mq.removeEventListener('change', update);
   }, []);
 
-  /* ------------------- splash solo la primera vez ----------------------- */
+  /*
+   * ------------------- splash solo la primera vez -----------------------
+   *
+   * El splash es un temporizador: 1,4 s la primera vez, cero después. Pero no
+   * puede correr por su cuenta. Antes daba igual si la sesión seguía
+   * resolviéndose, así que en una conexión lenta desaparecía y dejaba la
+   * pantalla de carga vacía (o la de acceso), y en una rápida se quedaba 1,4 s
+   * de más mirando un logo. Ahora el temporizador **no arranca** hasta que se
+   * sabe si hay sesión, y se termina en cuanto pasan los dos.
+   */
+  const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const splashSeen = useMemo(() => Boolean(safeGetItem('app-seen-splash')), []);
+
   useEffect(() => {
-    const seen = safeGetItem('app-seen-splash');
-    if (seen) {
-      setBooting(false);
+    if (splashSeen) {
+      setSplashMinElapsed(true);
       return;
     }
+    if (!sessionResolved) return;
     const t = window.setTimeout(() => {
-      setBooting(false);
+      setSplashMinElapsed(true);
       try {
         localStorage.setItem('app-seen-splash', '1');
       } catch {
@@ -200,7 +212,13 @@ export default function App() {
       }
     }, 1400);
     return () => clearTimeout(t);
-  }, []);
+  }, [sessionResolved, splashSeen]);
+
+  // `booting` = todavía no se puede enseñar la app. Es la conjunción de las dos
+  // esperas (sesión resuelta y splash mínimo cumplido), no una carrera.
+  useEffect(() => {
+    setBooting(!(sessionResolved && splashMinElapsed));
+  }, [sessionResolved, splashMinElapsed]);
 
   /* ------------------------ redimensionar sidebar ----------------------- */
   const startResize = useCallback(
@@ -719,15 +737,13 @@ export default function App() {
     }
     return (
       <>
-        {sessionResolved && !account ? (
+        {sessionResolved && !account && (
           <AuthPage
             onAuthenticated={(user) => {
               setAccount(user);
               navigate({ name: 'home' });
             }}
           />
-        ) : (
-          <LoadingScreen />
         )}
         {!sessionResolved && <LoadingScreen />}
       </>
@@ -986,6 +1002,8 @@ export default function App() {
       {authOpen && (
         <AuthDialog onClose={() => setAuthOpen(false)} onAuthenticated={(u) => setAccount(u)} />
       )}
+      {/* Solo si de verdad hay algo que esperar: si el splash ya se vio y la
+          sesión está resuelta, `booting` es `false` y no se monta nada. */}
       {booting && <LoadingScreen />}
       {/* Último en el árbol: se pinta encima de todo y recoge el clic derecho
           que ningún componente haya atendido. */}

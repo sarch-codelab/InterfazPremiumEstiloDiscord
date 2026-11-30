@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Bell,
   Check,
   CheckCircle2,
@@ -239,8 +240,9 @@ function NotificationsSection() {
 
       {state === 'denied' && (
         <p className="text-sm text-[#F04452]">
-          Las bloqueaste en este navegador. Para activarlas: candado en la barra de direcciones → Notificaciones
-          → Permitir, y recarga.
+          Las bloqueaste en este navegador. Para activarlas: candado en la barra de direcciones,{' '}
+          <ArrowRight className="inline w-3.5 h-3.5 -mt-0.5" aria-hidden /> Notificaciones,{' '}
+          <ArrowRight className="inline w-3.5 h-3.5 -mt-0.5" aria-hidden /> Permitir, y recarga.
         </p>
       )}
 
@@ -926,7 +928,7 @@ export function SettingsOverlay({
                       className="text-(--app-text)/50 hover:text-(--app-text) text-xs"
                       aria-label="Descartar aviso"
                     >
-                      ✕
+                      <X className="w-3.5 h-3.5" aria-hidden />
                     </button>
                   </div>
                 )}
